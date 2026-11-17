@@ -1,0 +1,5 @@
+load("Y:/epfl/mor_dig.RData")
+View(mor_dig)
+load("E:/Onedivre/OneDrive - Université de Lausanne/Attachments/Morphology/mor_dig.RData")
+View(mor_dig)
+load("E:/Onedivre/OneDrive - Université de Lausanne/Attachments/Morphology/mor_dig.RData")
