@@ -221,3 +221,28 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project-specific ---
+.DS_Store
+# Data: keep folder structure and metadata, ignore contents
+data/**/*
+!data/**/
+!data/**/.gitkeep
+!data/raw/metadata.csv
+!data/splits/*.txt
+!data/splits/*.csv
+# Model weights & run outputs
+models/**/*
+!models/**/
+!models/**/.gitkeep
+outputs/**/*
+!outputs/**/
+!outputs/**/.gitkeep
+experiments/**/checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+wandb/
+mlruns/
+lightning_logs/
