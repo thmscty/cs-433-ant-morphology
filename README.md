@@ -1,41 +1,41 @@
-# Morphologie des fourmis — CS-433
+# Ant morphology — CS-433
 
-Projet de vision par ordinateur pour explorer des images de fourmis et leurs mesures morphologiques.
+A computer vision project exploring ant images and morphological measurements.
 
 ## Structure
 
 ```text
 ├── data/
-│   ├── images/                     # Images du dataset
-│   └── metadata.csv                # Métadonnées (modèle à compléter si utile)
+│   ├── images/                     # Dataset images
+│   └── metadata.csv                # Optional metadata template
 ├── notebooks/
-│   └── 01_data_exploration.ipynb    # Exploration du dataset
-├── outputs/                        # Figures et résultats générés
+│   └── 01_data_exploration.ipynb    # Dataset exploration
+├── outputs/                        # Generated figures and results
 ├── requirements.txt
 └── README.md
 ```
 
-## Où mettre les données ?
+## Where to put the data
 
-Copier les images dans **`data/images/`** et les fichiers CSV dans **`data/`**.
-Conserver les noms de fichiers et les sous-dossiers du dataset. Pour le notebook actuel :
+Copy images into **`data/images/`** and CSV files into **`data/`**.
+Keep the dataset's original filenames and subfolders. The notebooks expect:
 
 ```text
 data/
 ├── images/
-│   ├── original/          # Photos originales
-│   └── mask/              # Masques, si disponibles
-├── WL_digitalized.csv     # Mesures de longueur de Weber ; colonne « image » requise
-└── metadata.csv          # Métadonnées facultatives
+│   ├── original/          # Original photographs
+│   └── mask/              # Segmentation masks, if available
+├── WL_digitalized.csv     # Weber's length annotations; requires an "image" column
+└── metadata.csv          # Optional metadata
 ```
 
-Le notebook 01 conserve l’exploration initiale. `notebooks/02_additional_exploration.ipynb` prépare la première réunion : inventaire, correspondance des fichiers, couverture des annotations, quelques exemples et questions pour le laboratoire.
+Notebook 01 contains the original exploration. `notebooks/02_additional_exploration.ipynb` prepares for the first lab meeting: a data inventory, file matching, annotation coverage, a few examples, and questions for the lab.
 
-Les deux notebooks sont indépendants. Le notebook 02 ne calcule pas de nouvelles mesures, ne lit pas le RData et n’exporte aucun fichier. Les anciens résultats dans `outputs/` proviennent des versions précédentes.
+The two notebooks run independently. Notebook 02 does not calculate new measurements, read the RData file, or export files. Existing results in `outputs/` come from earlier versions.
 
-Les images, les CSV du dataset et les résultats sont ignorés par Git ; seul le modèle `metadata.csv` est versionné. Garder les données d'origine intactes et enregistrer les résultats dans `outputs/`.
+Images, dataset CSVs, and results are ignored by Git; only the `metadata.csv` template is tracked. Keep the original data unchanged and save generated results in `outputs/`.
 
-## Démarrer
+## Getting started
 
 ```bash
 python -m venv .venv
@@ -43,6 +43,6 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Ouvrir `notebooks/01_data_exploration.ipynb` dans VS Code et sélectionner l'environnement `.venv` comme noyau Python.
+Open `notebooks/01_data_exploration.ipynb` in VS Code and select `.venv` as the Python kernel.
 
-Le projet commence avec ce notebook. Ajouter des scripts ou un dossier `src/` lorsque du code devra être réutilisé.
+Start with this notebook. Add scripts or a `src/` folder when code needs to be reused.
