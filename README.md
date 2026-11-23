@@ -72,3 +72,16 @@ python train.py -cn=baseline trainer.n_epochs=5   # Hydra overrides
 ```
 
 Checkpoints are saved in `saved/` (ignored by Git).
+
+### Option 2: Weber's length landmarks
+
+```bash
+python train.py -cn=ant_landmarks                    # train (checkpoints in saved/landmarks_resnet34/)
+python train.py -cn=ant_landmarks trainer.n_epochs=2 # quick check
+python inference.py -cn=inference_ant                # val/test predictions -> data/saved/ant_landmarks/<part>/predictions.csv
+```
+
+`AntLandmarkDataset` (`src/datasets/ant_landmarks.py`) reads `data/WL_digitalized.csv`, flips the R
+Y axis (origin bottom-left in R), orders points left-to-right, drops 3 broken annotations
+(WL < 50 px) and makes a fixed 70/15/15 split (348/75/74 images). Metrics are in mm using the
+manually digitalized scale bar: `WL_MAE_mm`, `WL_MAPE`, `landmark_err_px`.

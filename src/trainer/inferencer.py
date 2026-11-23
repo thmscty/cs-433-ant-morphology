@@ -1,7 +1,9 @@
+import pandas as pd
 import torch
 from tqdm.auto import tqdm
 
 from src.metrics.tracker import MetricTracker
+from src.metrics.wl_metrics import landmarks_to_px, predicted_wl_mm
 from src.trainer.base_trainer import BaseTrainer
 
 
@@ -126,6 +128,10 @@ class Inferencer(BaseTrainer):
             for met in self.metrics["inference"]:
                 metrics.update(met.name, met(**batch))
 
+        if "pred_landmarks" in batch:
+            self._collect_landmark_predictions(batch)
+            return batch
+
         # Some saving logic. This is an example
         # Use if you need to save predictions on disk
 
@@ -167,6 +173,7 @@ class Inferencer(BaseTrainer):
         self.model.eval()
 
         self.evaluation_metrics.reset()
+        self._prediction_rows = []
 
         # create Save dir
         if self.save_path is not None:
@@ -185,4 +192,35 @@ class Inferencer(BaseTrainer):
                     metrics=self.evaluation_metrics,
                 )
 
+        if self._prediction_rows and self.save_path is not None:
+            out = self.save_path / part / "predictions.csv"
+            pd.DataFrame(self._prediction_rows).to_csv(out, index=False)
+            print(f"Saved {len(self._prediction_rows)} predictions to {out}")
+
         return self.evaluation_metrics.result()
+
+    def _collect_landmark_predictions(self, batch):
+        """
+        Store per-image landmark predictions (original image pixels,
+        origin top-left) and WL in mm for the predictions CSV.
+        """
+        points = landmarks_to_px(batch["pred_landmarks"], batch["orig_size"])
+        pred_wl = predicted_wl_mm(
+            batch["pred_landmarks"], batch["orig_size"], batch["px_per_mm"]
+        )
+        points = points.cpu().numpy()
+        pred_wl = pred_wl.cpu().numpy()
+        true_wl = batch["wl_mm"].cpu().numpy()
+        for i, name in enumerate(batch["image_name"]):
+            self._prediction_rows.append(
+                {
+                    "image": name,
+                    "pred_x1": points[i, 0, 0],
+                    "pred_y1": points[i, 0, 1],
+                    "pred_x2": points[i, 1, 0],
+                    "pred_y2": points[i, 1, 1],
+                    "pred_wl_mm": pred_wl[i],
+                    "true_wl_mm": true_wl[i],
+                    "abs_err_mm": abs(pred_wl[i] - true_wl[i]),
+                }
+            )
