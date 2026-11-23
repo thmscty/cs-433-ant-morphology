@@ -26,3 +26,4 @@ wandb/
 .cometml-runs/
 *.log
 .mypy_cache/
+src/configs/inference_ant.yaml

@@ -545,7 +545,12 @@ class BaseTrainer:
             self.logger.info(f"Loading model weights from: {pretrained_path} ...")
         else:
             print(f"Loading model weights from: {pretrained_path} ...")
-        checkpoint = torch.load(pretrained_path, self.device)
+        # Full training checkpoints include OmegaConf objects as well as weights.
+        # Only unpickle those objects when the caller trusts the checkpoint source.
+        trusted = self.cfg_trainer.get("trusted_checkpoint", False)
+        checkpoint = torch.load(
+            pretrained_path, map_location=self.device, weights_only=not trusted
+        )
 
         if checkpoint.get("state_dict") is not None:
             self.model.load_state_dict(checkpoint["state_dict"])

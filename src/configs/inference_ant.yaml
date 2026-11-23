@@ -15,4 +15,5 @@ inferencer:
   device: auto
   save_path: "ant_landmarks" # predictions go to data/saved/ant_landmarks/<part>/
   seed: 1
+  trusted_checkpoint: false # set true only for your own/trusted training checkpoints
   from_pretrained: "saved/landmarks_resnet34/model_best.pth"
