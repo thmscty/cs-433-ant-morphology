@@ -46,3 +46,29 @@ pip install -r requirements.txt
 Open `notebooks/01_data_exploration.ipynb` in VS Code and select `.venv` as the Python kernel.
 
 Start with this notebook. Add scripts or a `src/` folder when code needs to be reused.
+
+## Training pipeline
+
+The `src/` folder, `train.py` and `inference.py` come from
+[pytorch_project_template](https://github.com/Blinorot/pytorch_project_template)
+(the recommended template for CS-433). Configuration uses Hydra (`src/configs/`).
+
+```text
+├── train.py / inference.py      # Entry points
+└── src/
+    ├── configs/                  # Hydra YAML configs (baseline.yaml = main config)
+    ├── datasets/                 # Dataset classes (return dicts)
+    ├── model/  loss/  metrics/   # Network, loss, metrics
+    ├── transforms/               # Augmentations
+    ├── trainer/                  # Training/eval loop, checkpointing
+    ├── logger/                   # WandB / Comet ML writers
+    └── utils/
+```
+
+```bash
+pip install -r requirements.txt
+python train.py                         # runs the template's dummy example
+python train.py -cn=baseline trainer.n_epochs=5   # Hydra overrides
+```
+
+Checkpoints are saved in `saved/` (ignored by Git).

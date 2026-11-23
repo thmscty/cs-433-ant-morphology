@@ -3,3 +3,17 @@ pandas
 matplotlib
 pillow
 ipykernel
+
+# Training pipeline (pytorch_project_template)
+torch
+torchvision
+torchmetrics
+tqdm
+hydra-core
+wandb
+comet_ml
+
+# Dev tools
+black
+isort
+pre-commit

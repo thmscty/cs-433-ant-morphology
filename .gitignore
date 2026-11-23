@@ -19,3 +19,10 @@ data/images/*
 # Figures et résultats générés
 outputs/*
 !outputs/.gitkeep
+
+# Training pipeline (pytorch_project_template)
+saved/
+wandb/
+.cometml-runs/
+*.log
+.mypy_cache/
