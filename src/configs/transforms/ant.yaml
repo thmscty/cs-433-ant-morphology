@@ -1,0 +1,6 @@
+defaults:
+  - instance_transforms: ant
+  - _self_
+batch_transforms:
+  train: null
+  inference: null

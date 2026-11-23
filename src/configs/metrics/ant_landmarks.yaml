@@ -1,0 +1,10 @@
+train:
+  - _target_: src.metrics.WLAbsErrorMM
+    name: "WL_MAE_mm"
+inference:
+  - _target_: src.metrics.WLAbsErrorMM
+    name: "WL_MAE_mm"
+  - _target_: src.metrics.WLRelErrorPct
+    name: "WL_MAPE"
+  - _target_: src.metrics.LandmarkErrorPx
+    name: "landmark_err_px"

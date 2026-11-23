@@ -1,0 +1,30 @@
+train:
+  _target_: src.datasets.AntLandmarkDataset
+  part: train
+  annotations_path: data/WL_digitalized.csv
+  images_dir: data/images/original
+  img_size: ${img_size}
+  split: [0.7, 0.15, 0.15]
+  split_seed: 42
+  min_wl_px: 50
+  instance_transforms: ${transforms.instance_transforms.train}
+val:
+  _target_: src.datasets.AntLandmarkDataset
+  part: val
+  annotations_path: data/WL_digitalized.csv
+  images_dir: data/images/original
+  img_size: ${img_size}
+  split: [0.7, 0.15, 0.15]
+  split_seed: 42
+  min_wl_px: 50
+  instance_transforms: ${transforms.instance_transforms.inference}
+test:
+  _target_: src.datasets.AntLandmarkDataset
+  part: test
+  annotations_path: data/WL_digitalized.csv
+  images_dir: data/images/original
+  img_size: ${img_size}
+  split: [0.7, 0.15, 0.15]
+  split_seed: 42
+  min_wl_px: 50
+  instance_transforms: ${transforms.instance_transforms.inference}

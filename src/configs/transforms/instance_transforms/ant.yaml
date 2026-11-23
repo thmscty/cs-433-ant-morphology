@@ -1,0 +1,19 @@
+# Only photometric augmentations: geometric ones (flip, rotate, crop) would
+# move the ant but not the landmark coordinates.
+train:
+  image:
+    _target_: torchvision.transforms.v2.Compose
+    transforms:
+      - _target_: torchvision.transforms.v2.ColorJitter
+        brightness: 0.3
+        contrast: 0.3
+        saturation: 0.3
+        hue: 0.02
+      - _target_: torchvision.transforms.v2.Normalize
+        mean: [0.485, 0.456, 0.406]
+        std: [0.229, 0.224, 0.225]
+inference:
+  image:
+    _target_: torchvision.transforms.v2.Normalize
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]

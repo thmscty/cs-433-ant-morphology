@@ -1,0 +1,5 @@
+_target_: src.model.LandmarkNet
+backbone: resnet34
+pretrained: True
+n_landmarks: 2
+dropout: 0.2

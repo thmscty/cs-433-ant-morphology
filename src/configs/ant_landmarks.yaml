@@ -1,0 +1,43 @@
+# Option 2: predict the two Weber's length landmarks.
+# Run: python train.py -cn=ant_landmarks
+defaults:
+  - model: landmark_resnet
+  - writer: wandb
+  - metrics: ant_landmarks
+  - datasets: ant_landmarks
+  - dataloader: ant
+  - transforms: ant
+  - _self_
+img_size: 384 # network input is img_size x img_size
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 3e-4
+  weight_decay: 1e-4
+lr_scheduler: # stepped every batch -> step_size = 1 epoch
+  _target_: torch.optim.lr_scheduler.StepLR
+  gamma: 0.95
+  step_size: ${trainer.epoch_len}
+loss_function:
+  _target_: src.loss.LandmarkLoss
+  kind: smooth_l1
+  beta: 0.01
+  wl_weight: 0.0 # >0 to also penalize WL length error directly
+writer:
+  project_name: "cs-433-ant-morphology"
+  run_name: "landmarks_resnet34"
+  mode: "offline" # "online" once you are logged in to W&B
+  loss_names: ["loss", "coord_loss", "wl_loss"]
+trainer:
+  log_step: 10
+  n_epochs: 40
+  epoch_len: 43 # ~348 train images / batch size 8
+  device_tensors: ["image", "landmarks", "orig_size", "px_per_mm", "wl_mm"]
+  resume_from: null
+  device: auto # cuda, then mps (Apple Silicon), then cpu
+  override: False
+  monitor: "min val_WL_MAE_mm"
+  save_period: 10
+  early_stop: 10
+  max_grad_norm: 5
+  save_dir: "saved"
+  seed: 1

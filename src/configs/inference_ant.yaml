@@ -1,0 +1,18 @@
+# Evaluate a trained landmark model on val/test and save predictions as CSV.
+# Run: python inference.py -cn=inference_ant
+defaults:
+  - model: landmark_resnet
+  - metrics: ant_landmarks
+  - datasets: ant_landmarks_eval
+  - dataloader: ant
+  - transforms: ant
+  - _self_
+img_size: 384 # must match training
+model:
+  pretrained: False # weights come from the checkpoint
+inferencer:
+  device_tensors: ["image", "landmarks", "orig_size", "px_per_mm", "wl_mm"]
+  device: auto
+  save_path: "ant_landmarks" # predictions go to data/saved/ant_landmarks/<part>/
+  seed: 1
+  from_pretrained: "saved/landmarks_resnet34/model_best.pth"
