@@ -1,4 +1,5 @@
 _target_: torch.utils.data.DataLoader
 batch_size: 8
 num_workers: 2
+persistent_workers: True # start workers once (avoids "Too many open files" on macOS)
 pin_memory: False
