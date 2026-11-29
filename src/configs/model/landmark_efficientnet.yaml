@@ -1,0 +1,5 @@
+_target_: src.model.LandmarkNet
+backbone: efficientnet_b0
+pretrained: True
+n_landmarks: 2
+dropout: 0.2

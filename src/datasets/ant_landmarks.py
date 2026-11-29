@@ -50,6 +50,7 @@ class AntLandmarkDataset(BaseDataset):
         split=(0.7, 0.15, 0.15),
         split_seed=42,
         min_wl_px=50.0,
+        joint_transform=None,
         *args,
         **kwargs,
     ):
@@ -71,6 +72,7 @@ class AntLandmarkDataset(BaseDataset):
         assert abs(sum(split) - 1) < 1e-6, "split fractions must sum to 1"
 
         self.part = part
+        self.joint_transform = joint_transform if part == "train" else None
         self.img_size = int(img_size)
         self.images_dir = ROOT_PATH / images_dir
 
@@ -163,4 +165,6 @@ class AntLandmarkDataset(BaseDataset):
             "wl_mm": torch.tensor(record["wl_mm"], dtype=torch.float32),
             "image_name": record["image_name"],
         }
+        if self.joint_transform is not None:
+            instance_data = self.joint_transform(instance_data)
         return self.preprocess_data(instance_data)

@@ -1,0 +1,7 @@
+# Change only the backbone relative to the original baseline.
+defaults:
+  - ant_landmarks
+  - override model: landmark_efficientnet
+  - _self_
+writer:
+  run_name: landmarks_efficientnet_b0

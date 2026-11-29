@@ -11,8 +11,10 @@ img_size: 384 # must match training
 model:
   pretrained: False # weights come from the checkpoint
 inferencer:
+  auto_scale_path: data/scale_auto.csv # optional export from root 02_extract_scale.ipynb
   device_tensors: ["image", "landmarks", "orig_size", "px_per_mm", "wl_mm"]
   device: auto
   save_path: "ant_landmarks" # predictions go to data/saved/ant_landmarks/<part>/
   seed: 1
+  trusted_checkpoint: false # set true only for your own/trusted training checkpoints
   from_pretrained: "saved/landmarks_resnet34/model_best.pth"

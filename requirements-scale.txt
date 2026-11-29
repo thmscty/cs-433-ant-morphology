@@ -1,0 +1,3 @@
+# Optional: root 02_extract_scale.ipynb (install after requirements.txt).
+opencv-python
+easyocr

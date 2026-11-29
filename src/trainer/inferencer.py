@@ -5,6 +5,8 @@ from tqdm.auto import tqdm
 from src.metrics.tracker import MetricTracker
 from src.metrics.wl_metrics import landmarks_to_px, predicted_wl_mm
 from src.trainer.base_trainer import BaseTrainer
+from src.utils.auto_scale import add_auto_scale, auto_scale_metrics, load_scale_table
+from src.utils.io_utils import ROOT_PATH
 
 
 class Inferencer(BaseTrainer):
@@ -67,6 +69,17 @@ class Inferencer(BaseTrainer):
         # path definition
 
         self.save_path = save_path
+        self.auto_scales = None
+        self.auto_scale_enabled = config.inferencer.get("auto_scale_path") is not None
+        if self.auto_scale_enabled:
+            scale_path = ROOT_PATH / config.inferencer.auto_scale_path
+            self.auto_scales = load_scale_table(scale_path)
+            if self.auto_scales is None:
+                print(
+                    "Automatic scales unavailable: export missing or unfinished. "
+                    "Finish the root 02_extract_scale.ipynb export section. "
+                    "Manual-scale predictions remain available."
+                )
 
         # define metrics
         self.metrics = metrics
@@ -192,12 +205,18 @@ class Inferencer(BaseTrainer):
                     metrics=self.evaluation_metrics,
                 )
 
-        if self._prediction_rows and self.save_path is not None:
-            out = self.save_path / part / "predictions.csv"
-            pd.DataFrame(self._prediction_rows).to_csv(out, index=False)
-            print(f"Saved {len(self._prediction_rows)} predictions to {out}")
+        logs = self.evaluation_metrics.result()
+        if self._prediction_rows:
+            predictions = pd.DataFrame(self._prediction_rows)
+            if self.auto_scale_enabled:
+                predictions = add_auto_scale(predictions, self.auto_scales)
+                logs.update(auto_scale_metrics(predictions))
+            if self.save_path is not None:
+                out = self.save_path / part / "predictions.csv"
+                predictions.to_csv(out, index=False)
+                print(f"Saved {len(predictions)} predictions to {out}")
 
-        return self.evaluation_metrics.result()
+        return logs
 
     def _collect_landmark_predictions(self, batch):
         """

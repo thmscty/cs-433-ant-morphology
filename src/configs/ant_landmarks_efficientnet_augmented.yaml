@@ -1,0 +1,8 @@
+# Same stronger head and joint geometry as the augmented ResNet experiment.
+defaults:
+  - ant_landmarks_augmented
+  - _self_
+model:
+  backbone: efficientnet_b0
+writer:
+  run_name: landmarks_efficientnet_b0_augmented

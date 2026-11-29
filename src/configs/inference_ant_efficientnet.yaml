@@ -1,0 +1,9 @@
+defaults:
+  - inference_ant
+  - override model: landmark_efficientnet
+  - _self_
+model:
+  pretrained: False
+inferencer:
+  save_path: ant_landmarks_efficientnet
+  from_pretrained: saved/landmarks_efficientnet_b0/model_best.pth

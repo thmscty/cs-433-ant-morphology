@@ -1,0 +1,9 @@
+defaults:
+  - inference_ant
+  - override model: landmark_mlp
+  - _self_
+model:
+  pretrained: False
+inferencer:
+  save_path: ant_landmarks_augmented
+  from_pretrained: saved/landmarks_mlp_augmented/model_best.pth
