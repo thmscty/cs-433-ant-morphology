@@ -1,0 +1,13 @@
+# Stronger head + joint geometry; original baseline remains available.
+defaults:
+  - ant_landmarks
+  - override model: landmark_mlp
+  - _self_
+datasets:
+  train:
+    joint_transform:
+      _target_: src.transforms.landmark_geometry.RandomLandmarkGeometry
+      flip_p: 0.5
+      translate: 0.05
+writer:
+  run_name: landmarks_mlp_augmented

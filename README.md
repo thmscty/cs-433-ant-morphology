@@ -85,3 +85,82 @@ python inference.py -cn=inference_ant                # val/test predictions -> d
 Y axis (origin bottom-left in R), orders points left-to-right, drops 3 broken annotations
 (WL < 50 px) and makes a fixed 70/15/15 split (348/75/74 images). Metrics are in mm using the
 manually digitalized scale bar: `WL_MAE_mm`, `WL_MAPE`, `landmark_err_px`.
+
+### Deeper landmark head and geometric augmentation
+
+The new opt-in experiment keeps the pretrained ResNet34 backbone and adds a
+256 → 128 → 4 regression head with LayerNorm, GELU and dropout (0.3).
+Training uses the existing color jitter plus horizontal flips (probability 0.5)
+and translations up to 5% of the input dimensions. Images and landmarks move
+together; flipped points are reordered left-to-right. Translations that would
+remove a landmark are rejected. These transforms preserve physical length,
+so the existing pixel/mm metrics remain valid even for non-square originals.
+Validation and test images receive only the existing resize and normalization.
+
+```bash
+# Combined experiment
+python train.py -cn=ant_landmarks_augmented
+# Deeper head alone (existing color jitter remains)
+python train.py -cn=ant_landmarks_augmented datasets.train.joint_transform=null writer.run_name=landmarks_mlp
+# Geometric augmentation alone
+python train.py -cn=ant_landmarks_augmented model=landmark_resnet writer.run_name=landmarks_geometry
+# Original baseline
+python train.py -cn=ant_landmarks
+# Evaluate the combined experiment
+python inference.py -cn=inference_ant_augmented
+```
+
+Compare validation `WL_MAE_mm`, `WL_MAPE` and `landmark_err_px` across these runs
+using the same split and training seed; reserve test results for the final
+choice. Increased capacity is an experiment, not a guarantee of better accuracy.
+The baseline config and its checkpoint format are unchanged. For ablation
+inference, set the matching `model`, checkpoint path and output `save_path`.
+
+Run the focused regression tests with:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+### Alternative backbone notebook
+
+Open `notebooks/04_efficientnet_comparison.ipynb` for an EfficientNet-B0 experiment
+and a paired validation comparison against ResNet34. Training and inference are
+explicit toggles; the default notebook only checks the architecture and reads
+available results. The experiment changes only the backbone, retaining the
+baseline linear head, 384-pixel input, color jitter and training configuration.
+
+```bash
+python train.py -cn=ant_landmarks_efficientnet
+python inference.py -cn=inference_ant_efficientnet
+```
+
+### Automatic image scales in baseline inference
+
+Run the **root** `02_extract_scale.ipynb` (the notebook under `notebooks/` is an
+early stub) to create `data/scale_auto.csv`. Its optional dependencies are in
+`requirements-scale.txt`; install them after `requirements.txt`. Extraction runs
+on original-resolution images and caches OCR results. It is not repeated during
+training or inference.
+
+Baseline and alternative landmark inference now read this export when present.
+Existing `pred_wl_mm` and ground truth keep the manual scale, while additional
+`auto_px_per_mm`, `auto_scale_status`, `pred_wl_mm_auto` and `abs_err_mm_auto`
+columns report the combined landmark + scale-extraction pipeline. Missing,
+flagged, non-finite and non-positive scales do not produce automatic mm values;
+there is no manual fallback. A missing CSV produces an explicit notice and
+unavailable automatic results. Set `inferencer.auto_scale_path=null` to disable
+this additional evaluation, or set another CSV path to use a different export.
+
+The inference summary includes automatic-scale coverage, accepted/evaluated
+counts, MAE/MAPE, and manual-scale errors on the same evaluated subset. Section 6
+of `notebooks/03_review_predictions.ipynb` also applies the export to existing
+baseline predictions without retraining.
+
+Using extracted scales for final pixel-to-mm conversion makes sense. Replacing
+manual training targets with OCR-derived scales would introduce measurement
+errors. Keep manual references for training and evaluate the automatic pipeline
+separately. Current detector rules were tuned on all annotated images, including
+the later validation/test split: its scores are exploratory until rules are
+frozen using training data only. Accepted OCR can still have an incorrect bar
+length, so report coverage and inspect large errors.

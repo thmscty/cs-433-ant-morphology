@@ -1,0 +1,8 @@
+defaults:
+  - inference_ant_augmented
+  - _self_
+model:
+  backbone: efficientnet_b0
+inferencer:
+  save_path: comparison_efficientnet_augmented
+  from_pretrained: saved/landmarks_efficientnet_b0_augmented/model_best.pth
