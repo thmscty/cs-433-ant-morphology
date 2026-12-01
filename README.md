@@ -26,7 +26,8 @@ data/
 │   ├── original/          # Original photographs
 │   └── mask/              # Segmentation masks, if available
 ├── WL_digitalized.csv     # Weber's length annotations; requires an "image" column
-└── metadata.csv          # Optional metadata
+├── scale_auto.csv         # Automatically extracted image scales (px/mm)
+└── metadata.csv           # Optional metadata
 ```
 
 Notebook 01 contains the original exploration. `notebooks/02_additional_exploration.ipynb` prepares for the first lab meeting: a data inventory, file matching, annotation coverage, a few examples, and questions for the lab.
