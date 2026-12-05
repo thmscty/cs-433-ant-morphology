@@ -1,0 +1,8 @@
+defaults:
+  - inference_ant
+  - override model: landmark_heatmap
+  - _self_
+inferencer:
+  save_path: comparison_heatmap
+  from_pretrained: saved/landmarks_resnet34_heatmap/model_best.pth
+  auto_scale_path: null

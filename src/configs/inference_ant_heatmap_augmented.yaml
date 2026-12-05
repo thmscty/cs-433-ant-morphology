@@ -1,0 +1,6 @@
+defaults:
+  - inference_ant_heatmap
+  - _self_
+inferencer:
+  save_path: comparison_heatmap_augmented
+  from_pretrained: saved/landmarks_resnet34_heatmap_augmented/model_best.pth

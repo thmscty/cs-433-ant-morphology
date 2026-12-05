@@ -164,28 +164,28 @@ class AntLandmarkDataset(BaseDataset):
         )
         return part_index
 
-    def __getitem__(self, ind):
+    def annotation(self, ind):
+        """Unaugmented landmarks, original dimensions and scale, without loading pixels."""
         record = self._index[ind]
         width, height = record["width"], record["height"]
-
-        with Image.open(record["path"]) as img:
-            img = img.convert("RGB").resize(
-                (self.img_size, self.img_size), Image.BILINEAR
-            )
-            image = torch.from_numpy(np.asarray(img).copy())
-        image = image.permute(2, 0, 1).float() / 255.0
-
-        size = torch.tensor([width, height, width, height], dtype=torch.float32)
-        landmarks = torch.tensor(record["landmarks_px"], dtype=torch.float32) / size
-
-        instance_data = {
-            "image": image,
-            "landmarks": landmarks,
-            "orig_size": torch.tensor([width, height], dtype=torch.float32),
+        size = torch.tensor([width, height], dtype=torch.float32)
+        return {
+            "landmarks": torch.tensor(record["landmarks_px"], dtype=torch.float32)
+            / size.repeat(2),
+            "orig_size": size,
             "px_per_mm": torch.tensor(record["px_per_mm"], dtype=torch.float32),
             "wl_mm": torch.tensor(record["wl_mm"], dtype=torch.float32),
             "image_name": record["image_name"],
         }
+
+    def __getitem__(self, ind):
+        instance_data = self.annotation(ind)
+        with Image.open(self._index[ind]["path"]) as img:
+            img = img.convert("RGB").resize(
+                (self.img_size, self.img_size), Image.BILINEAR
+            )
+            image = torch.from_numpy(np.asarray(img).copy())
+        instance_data["image"] = image.permute(2, 0, 1).float() / 255.0
         if self.joint_transform is not None:
             instance_data = self.joint_transform(instance_data)
         return self.preprocess_data(instance_data)
