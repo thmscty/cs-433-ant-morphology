@@ -84,6 +84,19 @@ def logged_best(checkpoint):
     return float(checkpoint["monitor_best"])
 
 
+def load_fold_model(run_dir, device):
+    """Model of a saved run with its best weights, in eval mode on `device`."""
+    cfg = OmegaConf.load(run_dir / "config.yaml")
+    model_cfg = OmegaConf.to_container(cfg.model, resolve=True)
+    model_cfg["pretrained"] = False  # weights come from the checkpoint
+    model = instantiate(model_cfg)
+    checkpoint = torch.load(
+        run_dir / "model_best.pth", map_location="cpu", weights_only=False
+    )
+    model.load_state_dict(checkpoint["state_dict"])
+    return model.to(device).eval(), checkpoint
+
+
 @torch.no_grad()
 def predict_fold(run_dir, device, batch_size):
     cfg = OmegaConf.load(run_dir / "config.yaml")
@@ -110,14 +123,7 @@ def predict_fold(run_dir, device, batch_size):
     )
     dataset._index = records
 
-    model_cfg = OmegaConf.to_container(cfg.model, resolve=True)
-    model_cfg["pretrained"] = False  # weights come from the checkpoint
-    model = instantiate(model_cfg)
-    checkpoint = torch.load(
-        run_dir / "model_best.pth", map_location="cpu", weights_only=False
-    )
-    model.load_state_dict(checkpoint["state_dict"])
-    model.to(device).eval()
+    model, checkpoint = load_fold_model(run_dir, device)
 
     preds = []
     for start in range(0, len(dataset), batch_size):

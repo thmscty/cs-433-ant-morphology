@@ -213,6 +213,45 @@ python scripts/flag_outliers.py --model cv_resnet34_oof
 
 The fold split is rebuilt from each run's `config.yaml` and checked against the fold
 size recorded in `info.log`.
+
+#### Images without landmark annotations
+
+`scripts/predict_unlabeled.py` predicts the 3042 `mor_dig.csv` images that are
+not in `WL_digitalized.csv` with all five CV models. The prediction is the
+coordinate-wise median of the fold points. `fold_spread_px` is the mean distance
+from the fold points to that median, so it measures model disagreement. Lengths
+are converted to mm with `data/scale_auto.csv`, but only for accepted, finite,
+positive scales (`src/utils/auto_scale.py`). Other images get
+`scale_status = no_scale` and no mm values.
+
+```bash
+python scripts/predict_unlabeled.py        # -> outputs/analysis/unlabeled_cv_ensemble/val_errors.csv
+python scripts/flag_outliers.py --model unlabeled_cv_ensemble
+python scripts/show_landmarks.py --model unlabeled_cv_ensemble --most-flagged 12 --grid
+```
+
+Without ground truth, `flag_outliers.py` handles the checks as follows:
+- **A** compares the prediction with `mor_dig.WL` without the
+  `reference_disagreement` guard. A flag can therefore come from a wrong
+  mor_dig value or automatic scale.
+- **B** works as before.
+- **C** uses the annotated genus reference but skips the true-position rule.
+- **D** flags robust z of `fold_spread_px` > 3.5, computed across all images.
+- `no_scale` images skip A and B; C and D work in pixels.
+
+The summary lists how many images each check scored, did not score, or skipped
+for lack of a scale.
+
+`flag_level` combines the checks:
+- `scale_error`: predicted / mor_dig WL > 5 or < 0.3 (`--scale-ratio-high/-low`),
+  and neither pixel-space check (C, D) fired. The landmarks look fine but the mm
+  conversion does not. These images are also written to `scale_errors.csv`, with
+  the OCR legend and the implied px/mm, for the scale-extraction step.
+- `high`: 2 or more checks fired.
+- `review`: exactly 1 check fired.
+- `ok`: no check fired. `show_landmarks.py` draws only the prediction when `true_*`
+is empty, adds fold points as small dots and shows `mor_dig.WL` in the title.
+
 ### ResNet34 spatial heatmap experiment
 
 The heatmap head predicts a 96 × 96 grid for each of the two Weber’s length

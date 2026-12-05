@@ -88,6 +88,18 @@ def load_annotations(annotations_path, images_dir, min_wl_px=50.0):
     return index, n_dropped
 
 
+def load_image(path, img_size):
+    """
+    Network input of one image: RGB, resized to img_size x img_size,
+    (3, S, S) float in [0, 1]. Instance transforms (normalization) are not
+    applied here.
+    """
+    with Image.open(path) as img:
+        img = img.convert("RGB").resize((img_size, img_size), Image.BILINEAR)
+        image = torch.from_numpy(np.asarray(img).copy())
+    return image.permute(2, 0, 1).float() / 255.0
+
+
 class AntLandmarkDataset(BaseDataset):
     """
     Each item is a dict:
@@ -180,12 +192,7 @@ class AntLandmarkDataset(BaseDataset):
 
     def __getitem__(self, ind):
         instance_data = self.annotation(ind)
-        with Image.open(self._index[ind]["path"]) as img:
-            img = img.convert("RGB").resize(
-                (self.img_size, self.img_size), Image.BILINEAR
-            )
-            image = torch.from_numpy(np.asarray(img).copy())
-        instance_data["image"] = image.permute(2, 0, 1).float() / 255.0
+        instance_data["image"] = load_image(self._index[ind]["path"], self.img_size)
         if self.joint_transform is not None:
             instance_data = self.joint_transform(instance_data)
         return self.preprocess_data(instance_data)
