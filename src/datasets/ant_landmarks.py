@@ -29,6 +29,28 @@ logger = logging.getLogger(__name__)
 PARTS = ("train", "val", "test")
 
 
+def cv_fold_ids(values, n_folds, seed):
+    """
+    Deterministic fold assignment stratified by `values` (here WL in mm).
+
+    Items are sorted by value and cut into consecutive blocks of n_folds;
+    inside each block the folds are assigned in a seeded random order. Every
+    fold therefore covers the whole WL range and fold sizes differ by <= 1.
+    Identical to the code the cv_resnet34_s1_f* runs were trained with.
+
+    Returns:
+        fold_ids (np.ndarray[int]): fold of each item, same order as values.
+    """
+    values = np.asarray(values, dtype=float)
+    rng = np.random.default_rng(seed)
+    order = np.argsort(values, kind="stable")
+    fold_ids = np.empty(len(values), dtype=int)
+    for start in range(0, len(values), n_folds):
+        block = order[start : start + n_folds]
+        fold_ids[block] = rng.permutation(n_folds)[: len(block)]
+    return fold_ids
+
+
 def load_annotations(annotations_path, images_dir, min_wl_px=50.0):
     """
     Read the digitalize.R export and apply the three fixes of the module
@@ -122,6 +144,8 @@ class AntLandmarkDataset(BaseDataset):
         split_seed=42,
         min_wl_px=50.0,
         joint_transform=None,
+        n_folds=None,
+        fold=0,
         *args,
         **kwargs,
     ):
@@ -138,6 +162,13 @@ class AntLandmarkDataset(BaseDataset):
             split_seed (int): seed of the split. Keep it fixed so train,
                 val and test never overlap.
             min_wl_px (float): drop annotations shorter than this.
+            joint_transform: optional image+landmark transform (train only).
+            n_folds (int | None): if set, k-fold cross-validation over the
+                union of the fixed train and val parts. The fixed test part
+                is unchanged and never enters any fold. Folds are
+                stratified by WL (see `cv_fold_ids`).
+            fold (int): which fold is "val" (0 <= fold < n_folds); "train"
+                is every other fold.
         """
         assert part in PARTS, f"part must be one of {PARTS}, got {part}"
         assert abs(sum(split) - 1) < 1e-6, "split fractions must sum to 1"
@@ -146,6 +177,12 @@ class AntLandmarkDataset(BaseDataset):
         self.joint_transform = joint_transform if part == "train" else None
         self.img_size = int(img_size)
         self.images_dir = ROOT_PATH / images_dir
+
+        if n_folds is not None:
+            assert int(n_folds) >= 2, "n_folds must be >= 2"
+            assert 0 <= int(fold) < int(n_folds), "fold out of range"
+        self.n_folds = None if n_folds is None else int(n_folds)
+        self.fold = int(fold)
 
         index = self._create_index(
             ROOT_PATH / annotations_path, part, split, split_seed, min_wl_px
@@ -167,11 +204,21 @@ class AntLandmarkDataset(BaseDataset):
             "val": (n_train, n_train + n_val),
             "test": (n_train + n_val, len(index)),
         }
-        start, end = bounds[part]
-        part_index = [index[i] for i in order[start:end]]
+        if self.n_folds is None or part == "test":
+            start, end = bounds[part]
+            part_index = [index[i] for i in order[start:end]]
+        else:
+            pool = [index[i] for i in order[: n_train + n_val]]  # train + val
+            fold_ids = cv_fold_ids([r["wl_mm"] for r in pool], self.n_folds, split_seed)
+            in_val = fold_ids == self.fold
+            keep = in_val if part == "val" else ~in_val
+            part_index = [r for r, k in zip(pool, keep) if k]
 
+        cv_info = (
+            "" if self.n_folds is None else f" [cv fold {self.fold}/{self.n_folds}]"
+        )
         logger.info(
-            f"AntLandmarkDataset[{part}]: {len(part_index)} images "
+            f"AntLandmarkDataset[{part}]{cv_info}: {len(part_index)} images "
             f"({len(index)} valid, {n_dropped} dropped)"
         )
         return part_index

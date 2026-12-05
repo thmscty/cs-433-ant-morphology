@@ -8,6 +8,8 @@ train:
   split_seed: 42
   min_wl_px: 50
   instance_transforms: ${transforms.instance_transforms.train}
+  n_folds: null # set (e.g. 5) for k-fold CV over train+val; test is unchanged
+  fold: 0 # which fold is val when n_folds is set
 val:
   _target_: src.datasets.AntLandmarkDataset
   part: val
@@ -18,6 +20,8 @@ val:
   split_seed: 42
   min_wl_px: 50
   instance_transforms: ${transforms.instance_transforms.inference}
+  n_folds: null # set (e.g. 5) for k-fold CV over train+val; test is unchanged
+  fold: 0 # which fold is val when n_folds is set
 test:
   _target_: src.datasets.AntLandmarkDataset
   part: test

@@ -6,16 +6,18 @@ images that were its own validation fold, so every image of the train+val
 pool gets exactly one prediction from a model that never saw it. The fixed
 test part never enters any fold and is NOT predicted.
 
-The fold split is rebuilt from the run's config.yaml (split, split_seed,
-min_wl_px, cv_folds, cv_fold) with `cv_fold_ids` copied from the code the
-folds were trained with (saved/<run>/git_diff.patch). Fold sizes are checked
-against the training log, and per-fold metrics are printed next to the best
-values logged during training.
+The model is built from each run's saved config.yaml (any architecture:
+LandmarkNet, HeatmapLandmarkNet, ...). The fold split is rebuilt by
+AntLandmarkDataset from the same config (split, split_seed, min_wl_px and
+n_folds/fold, or cv_folds/cv_fold for runs trained before the rename).
+Fold sizes are checked against the training log, and per-fold metrics are
+printed next to the best values logged during training.
 
 Output: outputs/analysis/<out_name>/val_errors.csv (same columns as the
 per-model error analysis), usable by scripts/flag_outliers.py.
 
     python scripts/predict_oof.py --runs cv_resnet34_s1 --out-name cv_resnet34_oof
+    python scripts/predict_oof.py --runs cv_heatmap_s1 --out-name cv_heatmap_oof
 """
 
 import argparse
@@ -32,44 +34,33 @@ from omegaconf import OmegaConf
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.datasets.ant_landmarks import (  # noqa: E402
-    AntLandmarkDataset,
-    load_annotations,
-)
+from src.datasets.ant_landmarks import AntLandmarkDataset  # noqa: E402
 
 
-def cv_fold_ids(values, n_folds, seed):
-    """
-    Copied verbatim from the code the CV folds were trained with.
-
-    Deterministic fold assignment stratified by `values` (here WL in mm).
-    Items are sorted by value and cut into consecutive blocks of n_folds;
-    inside each block the folds are assigned in a seeded random order.
-    """
-    values = np.asarray(values, dtype=float)
-    rng = np.random.default_rng(seed)
-    order = np.argsort(values, kind="stable")
-    fold_ids = np.empty(len(values), dtype=int)
-    for start in range(0, len(values), n_folds):
-        block = order[start : start + n_folds]
-        fold_ids[block] = rng.permutation(n_folds)[: len(block)]
-    return fold_ids
+def fold_config(ds_cfg):
+    """(n_folds, fold) of a saved dataset config; old runs use cv_folds/cv_fold."""
+    n_folds = ds_cfg.get("n_folds", ds_cfg.get("cv_folds"))
+    fold = ds_cfg.get("fold", ds_cfg.get("cv_fold"))
+    if n_folds is None or fold is None:
+        raise ValueError("run config has no cross-validation fold")
+    return int(n_folds), int(fold)
 
 
-def fold_records(ds_cfg, fold):
-    """Validation records of `fold`, rebuilt exactly as during training."""
-    records, _ = load_annotations(
-        ROOT / ds_cfg.annotations_path, ROOT / ds_cfg.images_dir, ds_cfg.min_wl_px
+def fold_dataset(ds_cfg, img_size, instance_transforms=None):
+    """Validation part of a CV fold, rebuilt exactly as during training."""
+    n_folds, fold = fold_config(ds_cfg)
+    return AntLandmarkDataset(
+        part="val",
+        annotations_path=ds_cfg.annotations_path,
+        images_dir=ds_cfg.images_dir,
+        img_size=img_size,
+        split=list(ds_cfg.split),
+        split_seed=ds_cfg.split_seed,
+        min_wl_px=ds_cfg.min_wl_px,
+        n_folds=n_folds,
+        fold=fold,
+        instance_transforms=instance_transforms,
     )
-    split = list(ds_cfg.split)
-    order = np.random.default_rng(ds_cfg.split_seed).permutation(len(records))
-    n_train = int(round(split[0] * len(records)))
-    n_val = int(round(split[1] * len(records)))
-    pool = [records[i] for i in order[: n_train + n_val]]  # train + val, no test
-    ids = cv_fold_ids(
-        [r["wl_mm"] for r in pool], int(ds_cfg.cv_folds), ds_cfg.split_seed
-    )
-    return [r for r, f in zip(pool, ids) if f == fold]
 
 
 def logged_fold_size(log_path):
@@ -88,7 +79,8 @@ def load_fold_model(run_dir, device):
     """Model of a saved run with its best weights, in eval mode on `device`."""
     cfg = OmegaConf.load(run_dir / "config.yaml")
     model_cfg = OmegaConf.to_container(cfg.model, resolve=True)
-    model_cfg["pretrained"] = False  # weights come from the checkpoint
+    if "pretrained" in model_cfg:
+        model_cfg["pretrained"] = False  # weights come from the checkpoint
     model = instantiate(model_cfg)
     checkpoint = torch.load(
         run_dir / "model_best.pth", map_location="cpu", weights_only=False
@@ -101,27 +93,19 @@ def load_fold_model(run_dir, device):
 def predict_fold(run_dir, device, batch_size):
     cfg = OmegaConf.load(run_dir / "config.yaml")
     ds_cfg = cfg.datasets.val
-    fold = int(ds_cfg.cv_fold)
-    records = fold_records(ds_cfg, fold)
+    _, fold = fold_config(ds_cfg)
+    dataset = fold_dataset(
+        ds_cfg,
+        int(cfg.img_size),
+        instantiate(cfg.transforms.instance_transforms.inference),
+    )
+    records = dataset._index
 
     n_logged = logged_fold_size(run_dir / "info.log")
     if n_logged is not None and n_logged != len(records):
         raise RuntimeError(
             f"{run_dir.name}: rebuilt fold has {len(records)} images, log says {n_logged}"
         )
-
-    # reuse the dataset's image loading / resizing; only the index is replaced
-    dataset = AntLandmarkDataset(
-        part="val",
-        annotations_path=ds_cfg.annotations_path,
-        images_dir=ds_cfg.images_dir,
-        img_size=int(cfg.img_size),
-        split=list(ds_cfg.split),
-        split_seed=ds_cfg.split_seed,
-        min_wl_px=ds_cfg.min_wl_px,
-        instance_transforms=instantiate(cfg.transforms.instance_transforms.inference),
-    )
-    dataset._index = records
 
     model, checkpoint = load_fold_model(run_dir, device)
 
