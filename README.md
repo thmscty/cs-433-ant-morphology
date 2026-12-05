@@ -165,3 +165,51 @@ separately. Current detector rules were tuned on all annotated images, including
 the later validation/test split: its scores are exploratory until rules are
 frozen using training data only. Accepted OCR can still have an incorrect bar
 length, so report coverage and inspect large errors.
+
+### Outlier flagging of landmark predictions
+
+`scripts/flag_outliers.py` flags validation predictions whose error looks too
+large, following the feedback "if a species is an outlier compared to the
+others, we could remove it". It reads `outputs/analysis/<model>/val_errors.csv`
+and only writes new files; no data are deleted. Genus = first word of the
+`mor_dig.csv` species (each species appears once).
+
+- **A, reference error:** `|pred_wl_mm - mor_dig.WL| / mor_dig.WL > 0.20`.
+  The script first prints how closely `mor_dig.WL` matches `true_wl_mm`
+  (median 2.4–3%). Images where they differ by more than 10%
+  (`--ref-disagreement`) are skipped as `reference_disagreement` and counted
+  separately: mor_dig is not a trustworthy reference for them.
+- **B, length vs genus:** robust z (`0.6745 (x - median) / MAD`) of predicted
+  WL/TL against the ground-truth WL/TL of all 3542 `mor_dig` rows of the genus.
+  The check flags `|z_pred| > 3.5` only when `|z_true| <= 3.5`, so a genuinely
+  unusual ant does not count as a model error. WL/TL varies about 5% within a
+  genus, compared with 23% for raw WL.
+- **C, position vs genus:** robust z of the predicted WL segment angle and of its
+  relative midpoint, against ground-truth landmarks of the genus
+  (`load_annotations` in `src/datasets/ant_landmarks.py`, which applies the
+  Y flip). If fewer than 50% of images belong to a large enough genus, the script
+  uses a global reference and reports that. Like check B, an image is flagged
+  only when some predicted feature has `|z| > 3.5` and no feature of the true
+  segment does (`true_position_outlier` is False). An unusually framed photo
+  therefore does not count as a model error.
+
+Robust z uses `MAD = max(MAD, 0.02 * |median|)` (`--mad-floor`), so genera with
+nearly identical reference values do not produce extreme z-scores. Genera with
+fewer than 5 reference rows, or a floored MAD of 0, are `not_scored`.
+
+```bash
+python scripts/flag_outliers.py --model landmarks_resnet34_geomaug_s1
+# -> outliers.csv (values, z-scores, checks_fired, flag_any) and outliers_examples.png
+```
+
+Out-of-fold predictions of the 5-fold CV runs (`saved/cv_resnet34_s1_f0..f4`) give
+every train+val image (423) exactly one prediction from the fold model that held
+it out. The fixed test part (74 images) is in no fold and is not predicted:
+
+```bash
+python scripts/predict_oof.py --runs cv_resnet34_s1 --out-name cv_resnet34_oof
+python scripts/flag_outliers.py --model cv_resnet34_oof
+```
+
+The fold split is rebuilt from each run's `config.yaml` and checked against the fold
+size recorded in `info.log`.
