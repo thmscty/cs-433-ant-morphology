@@ -1,0 +1,12 @@
+# Same heatmap architecture and objective, with joint training image/landmark geometry.
+defaults:
+  - ant_landmarks_heatmap
+  - _self_
+datasets:
+  train:
+    joint_transform:
+      _target_: src.transforms.landmark_geometry.RandomLandmarkGeometry
+      flip_p: 0.5
+      translate: 0.05
+writer:
+  run_name: landmarks_resnet34_heatmap_augmented

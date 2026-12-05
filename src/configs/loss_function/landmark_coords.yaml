@@ -1,0 +1,4 @@
+_target_: src.loss.LandmarkLoss
+kind: smooth_l1
+beta: 0.01
+wl_weight: 0.0 # >0 to also penalize WL length error directly

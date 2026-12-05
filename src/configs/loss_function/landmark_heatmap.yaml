@@ -1,0 +1,2 @@
+_target_: src.loss.heatmap_loss.HeatmapLoss
+sigma: 2.0

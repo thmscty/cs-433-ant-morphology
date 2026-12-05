@@ -165,3 +165,51 @@ separately. Current detector rules were tuned on all annotated images, including
 the later validation/test split: its scores are exploratory until rules are
 frozen using training data only. Accepted OCR can still have an incorrect bar
 length, so report coverage and inspect large errors.
+
+### ResNet34 spatial heatmap experiment
+
+The heatmap head predicts a 96 × 96 grid for each of the two Weber’s length
+endpoints. Training uses spatial cross entropy with Gaussian targets centered
+on the existing annotations (standard deviation 2 grid cells). Inference takes
+the peak of each map and uses the existing pixel and millimetre conversions.
+The experiment inherits the baseline split, ImageNet initialization, 384-pixel
+input, color jitter, optimizer and validation checkpoint criterion.
+
+From the project environment, train and evaluate on the validation split:
+
+```bash
+python train.py -cn=ant_landmarks_heatmap '~datasets.test'
+python inference.py -cn=inference_ant_heatmap inferencer.trusted_checkpoint=true '~datasets.test'
+```
+
+The inference command loads the checkpoint you just trained. Predictions are
+written to `data/saved/comparison_heatmap/val/predictions.csv`. The main tables and plots in
+`notebooks/05_comparaison_simple.ipynb` include the heatmap head as the third
+ResNet34 variant and compare the available models on the
+same specimens using manual-scale WL MAE, WL MAPE and endpoint error.
+
+### ResNet34 heatmap with geometric augmentation
+
+This fourth ResNet34 run adds joint horizontal flips and translations to the
+heatmap training pipeline. The model, heatmap loss and validation split match
+the original heatmap experiment. Train from the project root and then export
+the validation predictions using the checkpoint from that run:
+
+```bash
+python train.py -cn=ant_landmarks_heatmap_augmented '~datasets.test'
+python inference.py -cn=inference_ant_heatmap_augmented inferencer.trusted_checkpoint=true '~datasets.test'
+```
+
+Open `notebooks/06_resnet34_comparison.ipynb` for the four-model comparison.
+
+For the comparison including both EfficientNet-B0 variants and the mean-landmark
+baseline, see `notebooks/07_all_models_comparison.ipynb`. It includes validation
+rankings, paired model comparisons and each model's best and worst specimens.
+
+### Mean-landmark baseline
+
+Run `python mean_landmark_baseline.py` to fit the four mean endpoint coordinates
+on the unaugmented training split and export validation predictions to
+`data/saved/mean_landmarks/val/predictions.csv`. The coordinates are fractions
+of image width and height. Every specimen gets the same relative endpoints,
+converted to millimetres using its original dimensions and manual scale.

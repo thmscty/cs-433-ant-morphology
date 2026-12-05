@@ -2,6 +2,7 @@
 # Run: python train.py -cn=ant_landmarks
 defaults:
   - model: landmark_resnet
+  - loss_function: landmark_coords
   - writer: wandb
   - metrics: ant_landmarks
   - datasets: ant_landmarks
@@ -17,11 +18,6 @@ lr_scheduler: # stepped every batch -> step_size = 1 epoch
   _target_: torch.optim.lr_scheduler.StepLR
   gamma: 0.95
   step_size: ${trainer.epoch_len}
-loss_function:
-  _target_: src.loss.LandmarkLoss
-  kind: smooth_l1
-  beta: 0.01
-  wl_weight: 0.0 # >0 to also penalize WL length error directly
 writer:
   project_name: "cs-433-ant-morphology"
   run_name: "landmarks_resnet34"

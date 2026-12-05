@@ -1,0 +1,8 @@
+defaults:
+  - ant_landmarks
+  - override model: landmark_heatmap
+  - override loss_function: landmark_heatmap
+  - _self_
+writer:
+  run_name: landmarks_resnet34_heatmap
+  loss_names: ["loss"]
