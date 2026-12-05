@@ -211,8 +211,16 @@ python scripts/predict_oof.py --runs cv_resnet34_s1 --out-name cv_resnet34_oof
 python scripts/flag_outliers.py --model cv_resnet34_oof
 ```
 
-The fold split is rebuilt from each run's `config.yaml` and checked against the fold
-size recorded in `info.log`.
+Each fold's model is built from its run's `config.yaml` (any architecture), and
+the fold split is rebuilt by `AntLandmarkDataset` from the same config and checked
+against the fold size recorded in `info.log`. `--runs` selects the CV runs
+(default `cv_resnet34_s1`), e.g. `--runs cv_heatmap_s1 --out-name cv_heatmap_oof`.
+
+Cross-validation folds come from the dataset itself: set `n_folds` and `fold` on
+the train and val datasets (`datasets.train.n_folds=5 datasets.val.n_folds=5
+datasets.train.fold=K datasets.val.fold=K`). The folds are WL-stratified over the
+fixed train+val pool (85/85/84/85/84 images); the fixed test part never enters a
+fold. Runs saved before this change store the same folds as `cv_folds`/`cv_fold`.
 
 #### Images without landmark annotations
 
@@ -228,6 +236,10 @@ positive scales (`src/utils/auto_scale.py`). Other images get
 python scripts/predict_unlabeled.py        # -> outputs/analysis/unlabeled_cv_ensemble/val_errors.csv
 python scripts/flag_outliers.py --model unlabeled_cv_ensemble
 python scripts/show_landmarks.py --model unlabeled_cv_ensemble --most-flagged 12 --grid
+
+# same with the heatmap CV models
+python scripts/predict_unlabeled.py --runs cv_heatmap_s1 --out-name unlabeled_cv_heatmap_ensemble
+python scripts/flag_outliers.py --model unlabeled_cv_heatmap_ensemble
 ```
 
 Without ground truth, `flag_outliers.py` handles the checks as follows:
@@ -291,6 +303,41 @@ Open `notebooks/06_resnet34_comparison.ipynb` for the four-model comparison.
 For the comparison including both EfficientNet-B0 variants and the mean-landmark
 baseline, see `notebooks/07_all_models_comparison.ipynb`. It includes validation
 rankings, paired model comparisons and each model's best and worst specimens.
+
+### Heatmap model: 5-fold CV and final test
+
+The heatmap model (`-cn=ant_landmarks_heatmap`) was cross-validated on the same
+five folds and with the same settings as ResNet34 (seed 1, 40 epochs × 43
+iterations, early stop 10); only the model and loss differ:
+
+```bash
+bash scripts/queues/cv_heatmap_s1.sh             # saved/cv_heatmap_s1_f0..f4, ~10 min per fold
+python scripts/predict_oof.py --runs cv_heatmap_s1 --out-name cv_heatmap_oof
+python scripts/flag_outliers.py --model cv_heatmap_oof
+```
+
+The held-out test part was then evaluated **once**, on the two models trained on
+the fixed 70/15/15 split (`landmarks_resnet34_s1` and `landmarks_heatmap_s1`,
+seed 1). The script refuses to overwrite existing results:
+
+```bash
+python train.py -cn=ant_landmarks_heatmap writer.run_name=landmarks_heatmap_s1 \
+    trainer.seed=1 trainer.save_period=1000 '~datasets.test'
+python scripts/evaluate_test.py   # -> outputs/analysis/test_final/
+```
+
+| | ResNet34 | Heatmap |
+|---|---|---|
+| 5-fold CV, OOF (423): WL MAE (mm) / MAPE / endpoint error (px) | 0.0714 / 5.23% / 27.4 | **0.0360 / 2.70% / 11.4** |
+| Test (74): WL MAE (mm) / MAPE / endpoint error (px) | 0.0517 / 4.94% / 42.5 | **0.0400 / 3.91% / 19.4** |
+
+On the test images, the paired heatmap − ResNet34 endpoint error is −23.1 px
+(bootstrap 95% CI [−32.0, −12.2]). The WL MAE difference is −0.0117 mm, but its
+CI [−0.0246, +0.0011] includes zero. Of the four clear ResNet34 failures, two are
+fixed, Melophorus drops from 46% to 10% error and Aenictus remains wrong (19%
+too short). `notebooks/08_outlier_detection.ipynb` (`MODEL = "cv_heatmap"`)
+compares the flags of both models. The log of results is
+`outputs/experiments.md`.
 
 ### Mean-landmark baseline
 
