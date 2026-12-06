@@ -24,8 +24,11 @@ from scripts.flag_new_images import (
     image_key,
     list_images,
     lookup,
+    model_pool,
     principal_extent,
     read_meta,
+    read_name_list,
+    root_path,
     unflip,
     z_from_stats,
 )
@@ -216,6 +219,22 @@ class CheckTests(unittest.TestCase):
         self.assertAlmostEqual(df["wl_ratio_ref"][0], 10.0)
         self.assertTrue(df["flag_A_wl_range"][0] and df["off_scale"][0])
 
+    def test_scale_error_candidate_needs_genus_reference(self):
+        # the global WL range is too wide: off by 10x against the global
+        # median is no evidence of a wrong scale
+        refs = refs_frame(
+            [
+                stats("log_wl_mm", "genus", "Aa", 3, np.log(0.1), 0.1),
+                stats("log_wl_mm", "global", None, 100, np.log(0.1), 0.1),
+            ]
+        )
+        for genus in (None, "Aa"):  # unknown genus; genus below min_count
+            df = check_wl_range(self.frame(genus=[genus]), refs, 3.5, 5, 5.0, 0.3)
+            self.assertEqual(df["check_A_level"][0], "global")
+            self.assertAlmostEqual(df["wl_ratio_ref"][0], 10.0)
+            self.assertTrue(df["flag_A_wl_range"][0])
+            self.assertFalse(df["off_scale"][0])
+
     def test_wl_range_without_scale_is_not_scored(self):
         refs = refs_frame([stats("log_wl_mm", "global", None, 100, 0.0, 0.5)])
         df = check_wl_range(self.frame(px_per_mm=[np.nan]), refs, 3.5, 5, 5.0, 0.3)
@@ -326,6 +345,15 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(df["flag_level"].tolist(), ["ok", "high", "high"])
         self.assertEqual(df["c_alone"].tolist(), [True, False, False])
 
+    def test_wl_body_outlier_blocks_scale_error(self):
+        # B' is pixel-only (WL px / body px): a wrong scale cannot make it
+        # fire, so off scale + B' means the landmarks themselves are wrong
+        df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(1))
+        df["off_scale"] = [True]
+        df.loc[0, ["flag_A_wl_range", "flag_B_wl_body"]] = True
+        df = combine_new(df)
+        self.assertEqual(df["flag_level"].tolist(), ["high"])
+
 
 class InputTests(unittest.TestCase):
     def test_image_key(self):
@@ -347,6 +375,43 @@ class InputTests(unittest.TestCase):
         self.assertEqual(meta["genus"].tolist(), ["Aa", "Bb", None])
         self.assertEqual(meta["px_per_mm"][0], 100.0)
         self.assertTrue(meta["px_per_mm"][1:].isna().all())
+
+    def test_read_meta_normalizes_genus(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "meta.csv"
+            pd.DataFrame(
+                {"image": ["a", "b", "c"], "genus": [" camponotus ", "PHEIDOLE", None]}
+            ).to_csv(path, index=False)
+            meta = read_meta(path, ["a.jpg", "b.jpg", "c.jpg"])
+            self.assertEqual(meta["genus"].tolist(), ["Camponotus", "Pheidole", None])
+            pd.DataFrame({"image": ["a", "b"], "species": [" aa x", None]}).to_csv(
+                path, index=False
+            )
+            meta = read_meta(path, ["a.jpg", "b.jpg"])
+        self.assertEqual(meta["genus"].tolist(), ["Aa", None])
+
+    def test_read_name_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "names.txt"
+            path.write_text("image,species\na_p_1.jpg,Aa x\nb_p_1,Bb y\n")
+            self.assertEqual(read_name_list(path), ["a_p_1.jpg", "b_p_1"])
+
+    def test_root_path(self):
+        from scripts.flag_new_images import ROOT
+
+        self.assertEqual(root_path("data/x.csv"), ROOT / "data" / "x.csv")
+        self.assertEqual(root_path("/abs/x.csv"), Path("/abs/x.csv"))
+        self.assertIsNone(root_path(None))
+
+    def test_model_pool_skips_annotated_excluded_and_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for n in ("a", "b", "c", "d"):
+                (tmp / f"{n}.jpg").write_bytes(b"")
+            mor_dig = pd.DataFrame({"image": ["a", "b", "c", "d", "e"]})
+            annotated = pd.DataFrame({"image": ["a.jpg"]})
+            pool = model_pool(mor_dig, annotated, tmp, exclude=["c.jpg"])
+        self.assertEqual(pool, ["b.jpg", "d.jpg"])
 
     def test_read_meta_without_csv(self):
         meta = read_meta(None, ["a.jpg"])

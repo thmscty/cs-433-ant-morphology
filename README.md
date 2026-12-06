@@ -283,9 +283,18 @@ python scripts/flag_new_images.py flag --images-dir path/to/images \
     --csv path/to/meta.csv --out-name new_batch   # -> outputs/analysis/new_batch/flags.csv
 ```
 
+Relative paths are relative to the repository root. Genus names are normalized
+(`" camponotus "` becomes `Camponotus`). `build-references --exclude-list
+file.csv` (a CSV with an `image` column) leaves those images out of every
+reference, including the pool of the model reference, so that images of
+`mor_dig.csv` can be flagged as if they were new. The demo of notebook 09 does
+this with `scripts/demo_images.txt`.
+
 - **A′, WL vs genus range:** robust z of log(predicted WL in mm) against the
   mor_dig WL of the genus. It needs `px_per_mm`. A predicted WL more than 5 times,
-  or less than 0.3 times, the reference median marks a `scale_error` candidate.
+  or less than 0.3 times, the genus median marks a `scale_error` candidate. An
+  image whose genus is unknown, or has fewer than 5 rows, gets no candidate: the
+  global WL range is too wide to tell a wrong scale from an unusual ant.
 - **B′, WL / body length:** predicted WL px divided by body length px, against
   the same ratio on annotated images. Body length is the extent of the ant along
   its main axis. It comes from `data/images/mask/<name>.png` (head, mesosoma and
@@ -309,8 +318,9 @@ python scripts/flag_new_images.py flag --images-dir path/to/images \
   against 0.6% for `cv_heatmap_aug_s1`.
 
 `flag_level` works as in `flag_outliers.py`. `scale_error` needs the A′ ratio
-out of range while the pixel checks are clean: no position outlier (counted or
-not), and no D or E flag. Summaries count it separately from `high` and
+out of range while the pixel checks are clean: no B′ flag (WL/body is in pixels,
+so a wrong scale cannot trigger it), no position outlier (counted or not), and no
+D or E flag. Summaries count it separately from `high` and
 `review`.
 
 **Validation** (`scripts/validate_flag_new_images.py`) runs the checks on the

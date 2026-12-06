@@ -46,7 +46,8 @@ E  Heatmap models only: peak confidence (softmax probability of each
 
 Robust z and the MAD floor are the ones of flag_outliers.py. A and B are
 two-sided; D, E are one-sided. flag_level: scale_error (A' ratio beyond the
-limits while the pixel checks C, D, E are clean), high (>= 2 checks), review
+limits against a genus-level reference while the pixel checks B', C, D, E
+are clean), high (>= 2 checks), review
 (1), ok (0).
 
 Output: outputs/analysis/<out_name>/flags.csv (one row per image).
@@ -536,8 +537,9 @@ def check_wl_range(df, refs, z_thr, min_count, ratio_high, ratio_low):
     )
     df["flag_A_wl_range"] = np.abs(np.nan_to_num(z)) > z_thr
     df["wl_ratio_ref"] = df["pred_wl_mm"] / df["ref_wl_mm"]
-    df["off_scale"] = (df["wl_ratio_ref"] > ratio_high) | (
-        df["wl_ratio_ref"] < ratio_low
+    # a scale error needs the genus range: the global one is too wide
+    df["off_scale"] = (df["check_A_level"] == "genus") & (
+        (df["wl_ratio_ref"] > ratio_high) | (df["wl_ratio_ref"] < ratio_low)
     )
     return df
 
@@ -693,7 +695,8 @@ def combine_new(df):
     A position outlier alone is too noisy without ground truth (no
     true-segment guard): C counts only when A', B', D or E also fires.
     `c_alone` marks the outliers that were not counted. The raw outlier
-    still blocks scale_error (the landmarks themselves look wrong).
+    still blocks scale_error (the landmarks themselves look wrong), as do
+    the other pixel-only checks B', D and E.
     """
     cols = list(FLAGS.values())
     df[cols] = df[cols].fillna(False).astype(bool)
@@ -713,7 +716,9 @@ def combine_new(df):
     ]
     df["n_checks"] = df[cols].sum(axis=1)
     df["flag_any"] = df["n_checks"] > 0
-    pixels_ok = ~(raw_c | df["flag_D_fold_spread"] | df["flag_E_heatmap"])
+    pixels_ok = ~(
+        df["flag_B_wl_body"] | raw_c | df["flag_D_fold_spread"] | df["flag_E_heatmap"]
+    )
     df["flag_level"] = np.select(
         [
             df["off_scale"].fillna(False) & pixels_ok,
@@ -832,7 +837,12 @@ def read_meta(path, names):
     if "image" not in meta:
         raise ValueError("metadata CSV needs an 'image' column")
     if "genus" not in meta:
-        meta["genus"] = meta["species"].map(genus_of) if "species" in meta else None
+        meta["genus"] = (
+            meta["species"].map(lambda s: genus_of(s) if isinstance(s, str) else None)
+            if "species" in meta
+            else None
+        )
+    meta["genus"] = meta["genus"].map(normalize_genus)
     if "px_per_mm" not in meta:
         meta["px_per_mm"] = np.nan
     meta["key"] = meta["image"].map(image_key)
@@ -846,6 +856,40 @@ def read_meta(path, names):
     out.loc[~(out["px_per_mm"] > 0), "px_per_mm"] = np.nan
     out["genus"] = out["genus"].astype(object).where(out["genus"].notna(), None)
     return out.drop(columns="key")
+
+
+def normalize_genus(genus):
+    """' camponotus ' -> 'Camponotus'; missing or blank -> None."""
+    if not isinstance(genus, str) or not genus.strip():
+        return None
+    genus = genus.strip()
+    return genus[0].upper() + genus[1:].lower()
+
+
+def read_name_list(path):
+    """Image names from a CSV with an 'image' column (other columns ignored)."""
+    names = pd.read_csv(path)
+    if "image" not in names:
+        raise ValueError(f"{path} needs an 'image' column")
+    return names["image"].astype(str).tolist()
+
+
+def root_path(path):
+    """A relative path is relative to the repository root; None stays None."""
+    if path is None:
+        return None
+    path = Path(path)
+    return path if path.is_absolute() else ROOT / path
+
+
+def model_pool(mor_dig, annotated, images_dir, exclude=()):
+    """
+    Candidate images for the D/E model reference: mor_dig images the CV
+    models never trained on (not annotated), not in `exclude`, on disk.
+    """
+    skip = {image_key(n) for n in annotated["image"]} | {image_key(n) for n in exclude}
+    names = [f"{image_key(n)}.jpg" for n in mor_dig["image"]]
+    return [n for n in names if image_key(n) not in skip and (images_dir / n).exists()]
 
 
 def list_images(images_dir, csv_path=None):
@@ -904,9 +948,14 @@ def cmd_build_references(args):
     ref_dir = ROOT / args.ref_dir
     ref_dir.mkdir(parents=True, exist_ok=True)
     mor_dig = pd.read_csv(ROOT / args.mor_dig)
-    images_dir = ROOT / args.images_dir
+    images_dir = root_path(args.images_dir)
     annotated = annotated_table(ROOT / args.annotations, images_dir, mor_dig)
     print(f"mor_dig: {len(mor_dig)} rows | annotated images: {len(annotated)}")
+    exclude = read_name_list(root_path(args.exclude_list)) if args.exclude_list else []
+    if exclude:
+        print(
+            f"excluded from every reference: {len(exclude)} images ({args.exclude_list})"
+        )
 
     body_path = ref_dir / BODY_FILE
     body = pd.DataFrame(
@@ -928,7 +977,7 @@ def cmd_build_references(args):
         f"median {r.median():.2f}, IQR {r.quantile(0.25):.2f}-{r.quantile(0.75):.2f}"
     )
 
-    refs = build_data_references(mor_dig, annotated, body)
+    refs = build_data_references(mor_dig, annotated, body, exclude=exclude)
     refs.to_csv(ref_dir / DATA_REF_FILE, index=False)
     print(f"Saved {(ref_dir / DATA_REF_FILE).relative_to(ROOT)} ({len(refs)} rows)")
     summary = refs.assign(ok=refs["n"] >= args.min_genus_size)
@@ -943,9 +992,7 @@ def cmd_build_references(args):
     )
 
     if args.runs:
-        annotated_keys = set(annotated["image"].map(strip_ext))
-        pool = [n for n in mor_dig["image"] if strip_ext(n) not in annotated_keys]
-        pool = [f"{n}.jpg" for n in pool if (images_dir / f"{n}.jpg").exists()]
+        pool = model_pool(mor_dig, annotated, images_dir, exclude)
         rng = np.random.default_rng(args.seed)
         names = sorted(
             rng.choice(pool, min(args.n_model_images, len(pool)), replace=False)
@@ -1007,10 +1054,9 @@ def summarize(df):
 
 
 def cmd_flag(args):
-    images_dir = Path(args.images_dir)
-    if not images_dir.is_absolute():
-        images_dir = ROOT / images_dir
-    names, missing = list_images(images_dir, args.csv)
+    images_dir = root_path(args.images_dir)
+    csv_path = root_path(args.csv)
+    names, missing = list_images(images_dir, csv_path)
     if missing:
         print(f"WARNING: {len(missing)} CSV images not in the folder: {missing[:10]}")
     if args.limit:
@@ -1030,7 +1076,7 @@ def cmd_flag(args):
         [images_dir / n for n in names], run_dirs, device, args.batch_size, flip=flip
     )
     pred = prediction_table(names, preds)
-    meta = read_meta(args.csv, names)
+    meta = read_meta(csv_path, names)
     masks_dir = None if args.no_masks else ROOT / args.masks_dir
     body = body_lengths(names, images_dir, masks_dir, use_masks=not args.no_masks)
     df = flag_table(pred, meta, body, refs, model_refs, args)
@@ -1071,6 +1117,11 @@ def parse_args(argv=None):
     )
     b.add_argument("--n-model-images", type=int, default=500)
     b.add_argument("--seed", type=int, default=0)
+    b.add_argument(
+        "--exclude-list",
+        default=None,
+        help="CSV with an 'image' column: images left out of every reference",
+    )
 
     f = sub.add_parser("flag", help="flag a folder of images")
     f.add_argument("--images-dir", required=True)
