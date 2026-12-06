@@ -264,6 +264,93 @@ for lack of a scale.
 - `ok`: no check fired. `show_landmarks.py` draws only the prediction when `true_*`
 is empty, adds fold points as small dots and shows `mor_dig.WL` in the title.
 
+#### Images that are not in mor_dig.csv
+
+`scripts/flag_new_images.py` flags predictions for images that have no
+`mor_dig.csv` row. It does not use the image's own WL or TL. Each prediction is
+compared with reference tables built once from `mor_dig.csv` and the WL
+annotations. It uses the genus reference when the genus is known and has at
+least 5 reference rows, and the global reference otherwise. Every check records
+the level it used in `check_<X>_level`.
+
+```bash
+# 1. once: outputs/analysis/flag_references/ (references.csv, body_lengths.csv,
+#    model_<runs>.csv for checks D and E, from 500 unannotated mor_dig images)
+python scripts/flag_new_images.py build-references --runs cv_heatmap_s1
+
+# 2. a folder of images, optionally with a CSV: image, genus or species, px_per_mm
+python scripts/flag_new_images.py flag --images-dir path/to/images \
+    --csv path/to/meta.csv --out-name new_batch   # -> outputs/analysis/new_batch/flags.csv
+```
+
+- **A′, WL vs genus range:** robust z of log(predicted WL in mm) against the
+  mor_dig WL of the genus. It needs `px_per_mm`. A predicted WL more than 5 times,
+  or less than 0.3 times, the reference median marks a `scale_error` candidate.
+- **B′, WL / body length:** predicted WL px divided by body length px, against
+  the same ratio on annotated images. Body length is the extent of the ant along
+  its main axis. It comes from `data/images/mask/<name>.png` (head, mesosoma and
+  gaster) when a mask exists. Otherwise it comes from a simple foreground
+  segmentation: the oriented box of the largest blob. That box includes legs and
+  the mount, so it has its own reference. The foreground segmentation fails on
+  about 13% of the annotated images, which leaves B′ unscored for them.
+- **C, position:** angle and midpoint of the predicted segment against the
+  annotated segments of the genus, or of all annotated images otherwise. New
+  images have no annotated segment to show that an unusual position is real. A
+  position outlier therefore counts as C only when A′, B′, D or E also fires.
+  Uncounted outliers are marked `c_alone`.
+- **D, fold spread:** fold spread divided by the image diagonal, against the
+  same models on unannotated reference images. If a run has no model
+  reference, D uses the batch itself (at least 20 images).
+- **E, heatmap models only:** low peak confidence (softmax probability of the
+  heatmap peak), or a prediction that changes when the image is mirrored. The
+  flip test runs only for models trained with horizontal flips
+  (`cv_heatmap_aug_s1`). Models trained without flips fail on mirrored ants:
+  their median flip distance is 8.8% of the diagonal for `cv_heatmap_s1`,
+  against 0.6% for `cv_heatmap_aug_s1`.
+
+`flag_level` works as in `flag_outliers.py`. `scale_error` needs the A′ ratio
+out of range while the pixel checks are clean: no position outlier (counted or
+not), and no D or E flag. Summaries count it separately from `high` and
+`review`.
+
+**Validation** (`scripts/validate_flag_new_images.py`) runs the checks on the
+423 annotated out-of-fold images as if they were new. Each fold is predicted by
+the model that did not see it, and the references are rebuilt without that
+fold. The genus and the annotated scale are passed as metadata. Check D needs
+5 models per image, so it is not available here. The script compares the
+result with `flag_outliers.py` on the same predictions. Results are in
+`outputs/analysis/flag_new_validation_<oof>/summary.md`. "Flagged" means
+`high` or `review`; `scale_error` was 0 for both pipelines on all three
+models.
+
+| CV runs | OOF WL MAE / MAPE | flagged: current / new (mask) | error > 10% flagged: current / new | error > 20% flagged: current / new | flagged with error < 5%: current / new | E fired (flip part) |
+|---|---|---|---|---|---|---|
+| `cv_heatmap_s1` | 0.0360 mm / 2.70% | 8 / 26 | 2 / 2 of 8 | none | 5 / 17 of 365 | 16 (off) |
+| `cv_heatmap_aug_s1` | 0.0362 mm / 2.76% | 8 / 37 | 2 / 2 of 6 | none | 3 / 24 of 351 | 28 (4) |
+| `cv_resnet34_s1` | 0.0714 mm / 5.23% | 9 / 10 | 7 / 3 of 55 | 4 / 0 of 6 | 1 / 4 of 249 | n/a |
+
+The C rule above was added after the first validation. Without it, C fired
+alone on 20–26 images per model, and the new pipeline flagged 52 heatmap
+images (38 of them with error < 5%) and 30 ResNet-34 images.
+
+`cv_heatmap_aug_s1` is the only run whose E includes flip consistency. E fires
+on 28 images. Both of the run's flagged images with error > 10% come from E:
+the 17.1% one through the flip test, the 11.0% one through low confidence. The 4
+flip flags all have errors of 6.7–17.1%, while the OOF median error is about 2%.
+The flip test is few but precise flags. Low confidence alone is noisier. Without the image's own mor_dig values,
+the new pipeline still flags more good images than the current one. It also
+misses the worst ResNet-34 failures. On those images the true WL / body
+ratio is itself unusual for the genus, so a wrong prediction moves the ratio
+toward the genus median rather than away from it. Read the flags of new images
+as a list of images to review, not as an error detector as strong as
+`flag_outliers.py` with mor_dig.
+
+```bash
+python scripts/validate_flag_new_images.py --oof cv_heatmap_oof --runs cv_heatmap_s1
+python scripts/validate_flag_new_images.py --oof cv_resnet34_oof --runs cv_resnet34_s1
+python scripts/validate_flag_new_images.py --oof cv_heatmap_aug_oof --runs cv_heatmap_aug_s1
+```
+
 ### ResNet34 spatial heatmap experiment
 
 The heatmap head predicts a 96 × 96 grid for each of the two Weber’s length

@@ -1,0 +1,416 @@
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from PIL import Image
+
+from scripts.flag_new_images import (
+    FLAGS,
+    body_lengths,
+    build_data_references,
+    build_model_references,
+    check_heatmap,
+    check_position_new,
+    check_wl_body,
+    check_wl_range,
+    combine_new,
+    flag_table,
+    flip_distance,
+    foreground_mask,
+    group_stats,
+    image_key,
+    list_images,
+    lookup,
+    principal_extent,
+    read_meta,
+    unflip,
+    z_from_stats,
+)
+
+ARGS = types.SimpleNamespace(
+    z_threshold=3.5,
+    min_genus_size=5,
+    mad_floor=0.02,
+    min_batch=20,
+    scale_ratio_high=5.0,
+    scale_ratio_low=0.3,
+)
+
+
+def refs_frame(rows):
+    return pd.DataFrame(rows).assign(genus=lambda d: d["genus"].fillna(""))
+
+
+def stats(quantity, level, genus, n, median, mad):
+    return dict(
+        quantity=quantity, level=level, genus=genus, n=n, median=median, mad=mad
+    )
+
+
+class BodyLengthTests(unittest.TestCase):
+    def test_principal_extent_of_rotated_bar(self):
+        mask = np.zeros((200, 200), bool)
+        for t in np.linspace(0, 100, 400):  # 45 degree bar, length 100 * sqrt(2)
+            mask[int(50 + t), int(50 + t)] = True
+        self.assertAlmostEqual(principal_extent(mask), 99 * np.sqrt(2), delta=2)
+
+    def test_principal_extent_empty_is_nan(self):
+        self.assertTrue(np.isnan(principal_extent(np.zeros((5, 5), bool))))
+
+    def test_foreground_is_largest_dark_blob(self):
+        rgb = np.full((100, 160, 3), 200, np.uint8)
+        rgb[40:60, 20:140] = 40  # ant: 120 px long
+        rgb[5:8, 5:8] = 40  # speck, not the largest blob
+        fg = foreground_mask(rgb)
+        self.assertFalse(fg[6, 6])
+        self.assertAlmostEqual(principal_extent(fg), 119, delta=2)
+
+    def test_mask_first_then_bbox_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "img").mkdir()
+            (tmp / "mask").mkdir()
+            rgb = np.full((100, 200, 3), 210, np.uint8)
+            rgb[40:60, 30:170] = 30
+            for name in ("a.jpg", "b.jpg"):
+                Image.fromarray(rgb).save(tmp / "img" / name)
+            mask = np.zeros((100, 200), np.uint8)
+            mask[45:55, 50:150] = 2  # label > 0 is the ant
+            Image.fromarray(mask).save(tmp / "mask" / "a.png")
+            out = body_lengths(["a.jpg", "b.jpg"], tmp / "img", tmp / "mask")
+            self.assertEqual(out["body_source"].tolist(), ["mask", "bbox"])
+            self.assertAlmostEqual(out["body_px"][0], 99, delta=1)
+            self.assertAlmostEqual(out["body_px"][1], 139, delta=6)
+
+
+class ReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.mor_dig = pd.DataFrame(
+            {
+                "image": [f"img{i}" for i in range(8)],
+                "species": ["Aa x"] * 6 + ["Bb y"] * 2,
+                "TL": 5.0,
+                "WL": [1.0, 1.1, 0.9, 1.0, 1.2, 50.0, 2.0, 2.2],
+            }
+        )
+
+    def test_group_stats_global_and_genus(self):
+        rows = pd.DataFrame(group_stats("q", [1, 2, 3, np.nan], ["A", "A", "B", "B"]))
+        glob = rows[rows["level"] == "global"].iloc[0]
+        self.assertEqual(glob["n"], 3)
+        self.assertEqual(glob["median"], 2)
+        a = rows[(rows["level"] == "genus") & (rows["genus"] == "A")].iloc[0]
+        self.assertEqual((a["n"], a["median"], a["mad"]), (2, 1.5, 0.5))
+
+    def test_exclude_removes_images_from_every_reference(self):
+        annotated = pd.DataFrame(
+            {
+                "image": ["img0.jpg", "img1.jpg"],
+                "genus": ["Aa", "Aa"],
+                "true_wl_px": [100.0, 120.0],
+                "angle_deg": [0.0, 5.0],
+                "mid_x_rel": [0.5, 0.5],
+                "mid_y_rel": [0.4, 0.4],
+            }
+        )
+        body = pd.DataFrame(
+            {
+                "image": ["img0.jpg", "img1.jpg"],
+                "body_mask_px": [400.0, 400.0],
+                "body_bbox_px": [500.0, np.nan],
+            }
+        )
+        refs = build_data_references(
+            self.mor_dig, annotated, body, exclude=["img5.jpg", "img1"]
+        )
+        wl = refs[(refs["quantity"] == "log_wl_mm") & (refs["genus"] == "Aa")].iloc[0]
+        self.assertEqual(wl["n"], 4)  # img1 and img5 left out
+        ratio = refs[(refs["quantity"] == "wl_body_mask") & (refs["level"] == "global")]
+        self.assertEqual(ratio["n"].iloc[0], 1)
+        self.assertAlmostEqual(ratio["median"].iloc[0], 0.25)
+
+    def test_lookup_falls_back_genus_global_none(self):
+        refs = refs_frame(
+            [
+                stats("q", "global", None, 50, 1.0, 0.1),
+                stats("q", "genus", "Big", 10, 2.0, 0.2),
+                stats("q", "genus", "Small", 3, 9.0, 0.2),
+            ]
+        )
+        self.assertEqual(lookup(refs, "q", "Big", 5)[2], "genus")
+        self.assertEqual(lookup(refs, "q", "Small", 5)[:3], (1.0, 0.1, "global"))
+        self.assertEqual(lookup(refs, "q", None, 5)[2], "global")
+        self.assertEqual(lookup(refs, "q", "Big", 100)[2], "none")
+        self.assertEqual(lookup(None, "q", "Big", 5)[2], "none")
+
+    def test_z_from_stats_uses_mad_floor(self):
+        self.assertAlmostEqual(z_from_stats(1.1, 1.0, 0.0, 0.02), 0.6745 * 0.1 / 0.02)
+        self.assertTrue(np.isnan(z_from_stats(1.1, 1.0, 0.0, 0.0)))
+
+
+class FlipTests(unittest.TestCase):
+    def test_unflip_maps_mirrored_prediction_back(self):
+        # true points (0.2, 0.3) and (0.6, 0.4); on the mirrored image the
+        # left point is the mirrored right one
+        mirrored = np.array([[0.4, 0.4, 0.8, 0.3]])
+        back = unflip(mirrored)
+        np.testing.assert_allclose(back, [[0.6, 0.4, 0.2, 0.3]])
+        d = flip_distance(np.array([[[0.2, 0.3, 0.6, 0.4]]]), back[None])
+        np.testing.assert_allclose(d, [[0.0]], atol=1e-12)
+
+    def test_model_references(self):
+        points = np.zeros((2, 3, 4))
+        points[:, :, 2] = 10
+        points[1, :, 0] = 2  # second fold 2 px off on the first point
+        preds = {
+            "points": points,
+            "confidence": np.full((2, 3), 0.04),
+            "flip_points": points.copy(),
+        }
+        refs = build_model_references(preds, np.array([[30.0, 40.0]] * 3))
+        q = refs.set_index("quantity")
+        self.assertEqual(
+            set(q.index),
+            {
+                "fold_spread_rel@ens",
+                "confidence@ens",
+                "confidence@1",
+                "flip_rel@ens",
+                "flip_rel@1",
+            },
+        )
+        self.assertAlmostEqual(q.loc["fold_spread_rel@ens", "median"], 0.5 / 50)
+        self.assertEqual(q.loc["confidence@1", "n"], 6)
+
+
+class CheckTests(unittest.TestCase):
+    def frame(self, **cols):
+        base = dict(
+            image=["a"],
+            genus=["Aa"],
+            width=[1000.0],
+            height=[800.0],
+            pred_x1=[300.0],
+            pred_y1=[400.0],
+            pred_x2=[600.0],
+            pred_y2=[400.0],
+            pred_wl_px=[300.0],
+            px_per_mm=[300.0],
+            n_models=[5],
+        )
+        base.update(cols)
+        return pd.DataFrame(base)
+
+    def test_wl_range_scale_error_candidate(self):
+        refs = refs_frame(
+            [
+                stats("log_wl_mm", "genus", "Aa", 10, np.log(0.1), 0.1),
+                stats("log_wl_mm", "global", None, 100, 0.0, 0.5),
+            ]
+        )
+        df = check_wl_range(self.frame(), refs, 3.5, 5, 5.0, 0.3)
+        self.assertEqual(df["check_A_level"][0], "genus")
+        self.assertAlmostEqual(df["wl_ratio_ref"][0], 10.0)
+        self.assertTrue(df["flag_A_wl_range"][0] and df["off_scale"][0])
+
+    def test_wl_range_without_scale_is_not_scored(self):
+        refs = refs_frame([stats("log_wl_mm", "global", None, 100, 0.0, 0.5)])
+        df = check_wl_range(self.frame(px_per_mm=[np.nan]), refs, 3.5, 5, 5.0, 0.3)
+        self.assertEqual(df["check_A_status"][0], "no_scale")
+        self.assertEqual(df["check_A_level"][0], "none")
+        self.assertFalse(df["flag_A_wl_range"][0] or df["off_scale"][0])
+
+    def test_wl_body_uses_reference_of_its_source(self):
+        refs = refs_frame(
+            [
+                stats("wl_body_mask", "global", None, 50, 0.3, 0.01),
+                stats("wl_body_bbox", "global", None, 50, 0.6, 0.01),
+            ]
+        )
+        df = self.frame(
+            image=["a", "b"],
+            genus=["Aa", None],
+            pred_wl_px=[300.0, 300.0],
+            body_px=[1000.0, 500.0],
+            body_source=["mask", "bbox"],
+            **{
+                k: v * 2
+                for k, v in dict(
+                    width=[1000.0],
+                    height=[800.0],
+                    pred_x1=[300.0],
+                    pred_y1=[400.0],
+                    pred_x2=[600.0],
+                    pred_y2=[400.0],
+                    px_per_mm=[300.0],
+                    n_models=[5],
+                ).items()
+            },
+        )
+        df = check_wl_body(df, refs, 3.5, 5, 0.02)
+        np.testing.assert_allclose(df["z_wl_body"], [0.0, 0.0])
+        self.assertEqual(df["check_B_level"].tolist(), ["global", "global"])
+
+    def test_position_genus_else_global(self):
+        rows = []
+        for name, med in [("angle_deg", 0.0), ("mid_x_rel", 0.45), ("mid_y_rel", 0.5)]:
+            rows += [
+                stats(name, "global", None, 100, med, 0.05),
+                stats(name, "genus", "Aa", 10, med, 0.05),
+            ]
+        refs = refs_frame(rows)
+        df = self.frame(
+            image=["a", "b"],
+            genus=["Aa", "Zz"],
+            **{
+                k: v * 2
+                for k, v in dict(
+                    width=[1000.0],
+                    height=[800.0],
+                    pred_x1=[300.0],
+                    pred_y1=[400.0],
+                    pred_x2=[600.0],
+                    pred_y2=[400.0],
+                    pred_wl_px=[300.0],
+                    px_per_mm=[300.0],
+                    n_models=[5],
+                ).items()
+            },
+        )
+        df = check_position_new(df, refs, 3.5, 5, 0.02)
+        self.assertEqual(df["check_C_level"].tolist(), ["genus", "global"])
+        self.assertFalse(df["flag_C_position"].any())
+
+    def test_heatmap_check_uses_batch_without_model_reference(self):
+        rng = np.random.default_rng(0)
+        conf = 0.04 + rng.normal(0, 0.001, 30)
+        conf[0] = 0.01  # far too low
+        df = pd.DataFrame({"confidence": conf, "flip_rel": np.nan, "n_models": 5})
+        df = check_heatmap(df, None, 3.5, 5, 0.02, 20)
+        self.assertEqual(df["check_E_level"][0], "batch")
+        self.assertEqual(df["check_E_flip_level"][0], "not_available")
+        self.assertTrue(df["flag_E_heatmap"][0])
+        self.assertEqual(df["flag_E_heatmap"].sum(), 1)
+
+    def test_heatmap_check_off_for_regression_models(self):
+        df = pd.DataFrame({"confidence": [np.nan], "flip_rel": [0.5], "n_models": [5]})
+        df = check_heatmap(df, None, 3.5, 5, 0.02, 1)
+        self.assertEqual(df["check_E_level"][0], "not_available")
+        self.assertFalse(df["flag_E_heatmap"][0])
+
+    def test_flag_levels(self):
+        df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(4))
+        df["off_scale"] = [True, True, False, False]
+        df.loc[0, "flag_A_wl_range"] = True  # off scale, pixel checks clean
+        df.loc[1, ["flag_A_wl_range", "flag_C_position"]] = True  # pixels wrong too
+        df.loc[2, "flag_B_wl_body"] = True
+        df = combine_new(df)
+        self.assertEqual(
+            df["flag_level"].tolist(), ["scale_error", "high", "review", "ok"]
+        )
+        self.assertEqual(df["checks_fired"].tolist(), ["A", "AC", "B", "-"])
+
+    def test_position_outlier_counts_only_with_another_check(self):
+        df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(3))
+        df["off_scale"] = [False, False, True]
+        df["c_position_outlier"] = [True, True, True]
+        df.loc[1, "flag_E_heatmap"] = True
+        df.loc[2, "flag_A_wl_range"] = True
+        df = combine_new(df)
+        # C alone: not counted; with E: C counts; off scale + C: not a
+        # scale_error because the segment itself looks wrong
+        self.assertEqual(df["checks_fired"].tolist(), ["-", "CE", "AC"])
+        self.assertEqual(df["flag_level"].tolist(), ["ok", "high", "high"])
+        self.assertEqual(df["c_alone"].tolist(), [True, False, False])
+
+
+class InputTests(unittest.TestCase):
+    def test_image_key(self):
+        self.assertEqual(image_key("x_p_1.JPG"), "x_p_1")
+        self.assertEqual(image_key("x_p_1.png"), "x_p_1")
+        self.assertEqual(image_key("x_p_1"), "x_p_1")
+
+    def test_read_meta_species_and_optional_scale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "meta.csv"
+            pd.DataFrame(
+                {
+                    "image": ["a", "b.jpg"],
+                    "species": ["Aa x", "Bb y"],
+                    "px_per_mm": [100.0, -1.0],
+                }
+            ).to_csv(path, index=False)
+            meta = read_meta(path, ["a.jpg", "b.jpg", "c.jpg"])
+        self.assertEqual(meta["genus"].tolist(), ["Aa", "Bb", None])
+        self.assertEqual(meta["px_per_mm"][0], 100.0)
+        self.assertTrue(meta["px_per_mm"][1:].isna().all())
+
+    def test_read_meta_without_csv(self):
+        meta = read_meta(None, ["a.jpg"])
+        self.assertIsNone(meta["genus"][0])
+        self.assertTrue(np.isnan(meta["px_per_mm"][0]))
+
+    def test_list_images_with_csv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for n in ("a.jpg", "b.png", "notes.txt"):
+                (tmp / n).write_bytes(b"")
+            self.assertEqual(list_images(tmp)[0], ["a.jpg", "b.png"])
+            pd.DataFrame({"image": ["b", "zz"]}).to_csv(tmp / "m.csv", index=False)
+            self.assertEqual(list_images(tmp, tmp / "m.csv"), (["b.png"], ["zz"]))
+
+
+class FlagTableTests(unittest.TestCase):
+    def test_end_to_end_records_levels(self):
+        rows = [stats("log_wl_mm", "global", None, 100, 0.0, 0.3)]
+        for name, med in [
+            ("angle_deg", 0.0),
+            ("mid_x_rel", 0.45),
+            ("mid_y_rel", 0.5),
+            ("wl_body_mask", 0.3),
+            ("wl_body_bbox", 0.25),
+        ]:
+            rows.append(stats(name, "global", None, 100, med, 0.05))
+        refs = refs_frame(rows)
+        model_refs = refs_frame(
+            [
+                stats("fold_spread_rel@ens", "global", None, 500, 0.003, 0.001),
+                stats("confidence@ens", "global", None, 500, 0.037, 0.001),
+            ]
+        )
+        pred = pd.DataFrame(
+            dict(
+                image=["a"],
+                width=[1000.0],
+                height=[800.0],
+                pred_x1=[300.0],
+                pred_y1=[400.0],
+                pred_x2=[600.0],
+                pred_y2=[400.0],
+                pred_wl_px=[300.0],
+                n_models=[5],
+                fold_spread_px=[2.0],
+                fold_spread_rel=[0.0016],
+                confidence=[0.037],
+                flip_px=[np.nan],
+                flip_rel=[np.nan],
+            )
+        )
+        meta = pd.DataFrame({"image": ["a"], "genus": [None], "px_per_mm": [300.0]})
+        body = pd.DataFrame(
+            {"image": ["a"], "body_px": [1000.0], "body_source": ["mask"]}
+        )
+        df = flag_table(pred, meta, body, refs, model_refs, ARGS)
+        row = df.iloc[0]
+        self.assertEqual(row["flag_level"], "ok")
+        self.assertEqual(
+            [row[f"check_{k}_level"] for k in "ABCDE"],
+            ["global", "global", "global", "model", "model"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
