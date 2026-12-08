@@ -443,3 +443,37 @@ on the unaugmented training split and export validation predictions to
 `data/saved/mean_landmarks/val/predictions.csv`. The coordinates are fractions
 of image width and height. Every specimen gets the same relative endpoints,
 converted to millimetres using its original dimensions and manual scale.
+
+## Final results on the expanded annotations (notebook 10)
+
+`data/WL_digitalized_new.csv` holds the 804 usable digitizations: the original 500
+(`original_500 = True`) plus 304 new specimens, with a few earlier clicks revised.
+All final runs use it with the same seed-42 70/15/15 split (563 / 121 / 120).
+
+`notebooks/10_final_results.ipynb` reads only files produced by one queue. Run it
+first (several hours on a laptop; it skips recipes whose `saved/final804_*/TRAINED`
+marker exists):
+
+```bash
+pip install -r requirements.txt -r requirements-scale.txt   # the notebook imports OpenCV
+bash scripts/queues/final804.sh
+```
+
+The queue trains the seven CNN recipes without the test split (`'~datasets.test'`),
+exports their validation predictions to `data/saved/final804_<recipe>/`, fits the
+mean-landmark baseline (`data/saved/final804_mean/`) and times each checkpoint on
+the CPU (`data/saved/final804_cpu_ms.csv`, with the machine's name). Then use
+Restart & Run All on the notebook. It predicts the test split directly with the
+selected and the linear models.
+
+Section 5's "historical evidence" cell also reads the older exports listed in
+`legacy_exports` (`data/saved/comparison_*`, `mean_landmarks`, `wl_weight_005`,
+`baseline_review`), which come from the original 500-annotation runs above.
+
+The automatic scales come from `data/scale_auto.csv` (notebook 02). After a change
+to the legend parser in `src/utils/scale_detection.py`, refresh the export from its
+cached OCR text without rerunning OCR:
+
+```bash
+python scripts/finalize_scale.py
+```
