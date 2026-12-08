@@ -1,4 +1,5 @@
 import unittest
+
 import numpy as np
 import pandas as pd
 
@@ -68,9 +69,11 @@ class ScaleInferenceTests(unittest.TestCase):
     def test_inference_exports_auto_results_and_reports_coverage(self):
         import tempfile
         from pathlib import Path
+
         import torch
         from hydra import compose, initialize_config_dir
         from hydra.utils import instantiate
+
         from src.model.landmark_net import LandmarkNet
         from src.trainer.inferencer import Inferencer
 
@@ -117,7 +120,8 @@ class ScaleCacheTests(unittest.TestCase):
     def test_unfinished_ocr_cache_is_unavailable_instead_of_blocking_predictions(self):
         import tempfile
         from pathlib import Path
-        from src.utils.auto_scale import load_scale_table, add_auto_scale
+
+        from src.utils.auto_scale import add_auto_scale, load_scale_table
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "scale_auto.csv"

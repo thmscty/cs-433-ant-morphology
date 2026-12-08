@@ -38,7 +38,7 @@ library(magick)
 			# points(pts, pch = "+", cex = 2, col = "yellow")
 			segments(pts[1], pts[3], pts[2], pts[4], col = "yellow", lwd = 0.5)
 		}
-		
+
 	res <- c(res, pts)
 	names(res) <- c("scale", "X1_scale", "X2_scale", "Y1_scale", "Y2_scale", "X1_WL", "X2_WL", "Y1_WL", "Y2_WL")
 return(res)
