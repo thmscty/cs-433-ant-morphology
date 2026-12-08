@@ -27,3 +27,6 @@ for recipe in heatmap linear wl005 augmented efficientnet efficientnet_augmented
         inferencer.trusted_checkpoint=true "datasets.val.annotations_path=$annotations" \
         '~datasets.test' > "outputs/final804/$recipe.val.log" 2>&1
 done
+# Mean-landmark baseline on the same split (notebook 10 reads data/saved/final804_mean).
+"$python_bin" mean_landmark_baseline.py --annotations "$annotations" --name final804_mean \
+    > outputs/final804/mean.log 2>&1
