@@ -618,7 +618,7 @@ casent0102114_p_1.jpg,220.0,1 mm,1.0,False,220.0,casent
 casent0102117_p_1.jpg,217.0,1 mm,1.0,False,217.0,casent
 casent0102120_p_1.jpg,262.0,4 mm,4.0,True,,casent
 casent0102149_p_1.jpg,439.0,,,True,,casent
-casent0102150_p_1.jpg,176.0,0. 2 mm,2.0,False,88.0,casent
+casent0102150_p_1.jpg,176.0,0. 2 mm,0.2,False,880.0,casent
 casent0102151_p_1.jpg,122.0,0.2 mm,0.2,False,610.0,casent
 casent0102200_p_1.jpg,191.0,0.5 mm,0.5,False,382.0,casent
 casent0102227_p_1.jpg,153.0,0.5 mm,0.5,False,306.0,casent
@@ -650,7 +650,7 @@ casent0102552_p_1.jpg,156.0,0.2 mm,0.2,False,780.0,casent
 casent0102553_p_1.jpg,142.0,0.2 mm,0.2,False,710.0,casent
 casent0102554_p_1.jpg,156.0,0.2 mm,0.2,False,780.0,casent
 casent0102555_p_1.jpg,134.0,0.2 mm,0.2,False,670.0,casent
-casent0102556_p_1.jpg,176.0,0. 2 mm,2.0,False,88.0,casent
+casent0102556_p_1.jpg,176.0,0. 2 mm,0.2,False,880.0,casent
 casent0102558_p_1.jpg,157.0,0.5 mm,0.5,False,314.0,casent
 casent0102559_p_1.jpg,228.0,0.5 mm,0.5,False,456.0,casent
 casent0102560_p_1.jpg,218.0,0.5 mm,0.5,False,436.0,casent
@@ -3399,13 +3399,13 @@ dzup549348_p_1.jpg,247.0,2 mm,2.0,False,123.5,dzup
 dzup549774_p_1.jpg,154.0,0.2mm,0.2,False,770.0,dzup
 dzup549778_p_1.jpg,154.0,0.2mm,0.2,False,770.0,dzup
 dzup549810_p_1.jpg,414.0,,,True,,dzup
-ecofog-csg15-0307-02_p_1.jpg,233.0,500 um,5.0,False,46.6,ecofog
-ecofog-it14-0062-82_p_1.jpg,191.0,200 um,2.0,False,95.5,ecofog
-ecofog-it14-0123-11_p_1.jpg,291.0,500 um,5.0,False,58.2,ecofog
-ecofog-it14-0965-68_p_1.jpg,233.0,500 um,5.0,False,46.6,ecofog
+ecofog-csg15-0307-02_p_1.jpg,233.0,500 um,0.5,False,466.0,ecofog
+ecofog-it14-0062-82_p_1.jpg,191.0,200 um,0.2,False,955.0,ecofog
+ecofog-it14-0123-11_p_1.jpg,291.0,500 um,0.5,False,582.0,ecofog
+ecofog-it14-0965-68_p_1.jpg,233.0,500 um,0.5,False,466.0,ecofog
 ecofog-mi15-0108-28_p_1.jpg,258.0,1mm,1.0,False,258.0,ecofog
-ecofog-mi15-0420-36_p_1.jpg,233.0,500 um,5.0,False,46.6,ecofog
-ecofog-pa14-0070-02_p_1.jpg,258.0,500 um,5.0,False,51.6,ecofog
+ecofog-mi15-0420-36_p_1.jpg,233.0,500 um,0.5,False,466.0,ecofog
+ecofog-pa14-0070-02_p_1.jpg,258.0,500 um,0.5,False,516.0,ecofog
 fmnhins0000049467_p_1.jpg,356.0,1Omm,1.0,False,356.0,fmnhins
 fmnhins0000062663_p_1.jpg,270.0,O mm,0.0,True,,fmnhins
 fmnhins0000078519_p_1.jpg,318.0,0.5 mm,0.5,False,636.0,fmnhins

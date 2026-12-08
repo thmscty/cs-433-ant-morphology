@@ -30,3 +30,8 @@ done
 # Mean-landmark baseline on the same split (notebook 10 reads data/saved/final804_mean).
 "$python_bin" mean_landmark_baseline.py --annotations "$annotations" --name final804_mean \
     > outputs/final804/mean.log 2>&1
+# CPU inference time of each checkpoint on this machine (notebook 10, cost table).
+"$python_bin" scripts/benchmark_cpu.py --annotations "$annotations" --out data/saved/final804_cpu_ms.csv \
+    --runs final804_linear final804_wl005 final804_augmented final804_efficientnet \
+    final804_efficientnet_augmented final804_heatmap final804_heatmap_augmented \
+    > outputs/final804/cpu.log 2>&1
