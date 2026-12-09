@@ -22,12 +22,15 @@ class HeatmapLandmarkNet(nn.Module):
         # Each stage doubles the spatial resolution: 12 -> 24 -> 48 -> 96.
         layers = []
         for in_channels, out_channels in [(512, 128), (128, 64), (64, 32)]:
-            layers.extend([
-                nn.ConvTranspose2d(in_channels, out_channels, 4, stride=2,
-                                   padding=1, bias=False),
-                nn.BatchNorm2d(out_channels),
-                nn.ReLU(inplace=True),
-            ])
+            layers.extend(
+                [
+                    nn.ConvTranspose2d(
+                        in_channels, out_channels, 4, stride=2, padding=1, bias=False
+                    ),
+                    nn.BatchNorm2d(out_channels),
+                    nn.ReLU(inplace=True),
+                ]
+            )
         self.head = nn.Sequential(*layers, nn.Conv2d(32, 2, 1))
 
     def forward(self, image, **batch):
