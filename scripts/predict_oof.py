@@ -14,7 +14,7 @@ Fold sizes are checked against the training log, and per-fold metrics are
 printed next to the best values logged during training.
 
 Output: outputs/analysis/<out_name>/val_errors.csv (same columns as the
-per-model error analysis), usable by scripts/flag_outliers.py.
+per-model error analysis).
 
     python scripts/predict_oof.py --runs cv_resnet34_s1 --out-name cv_resnet34_oof
     python scripts/predict_oof.py --runs cv_heatmap_s1 --out-name cv_heatmap_oof

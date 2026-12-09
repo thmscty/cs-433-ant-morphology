@@ -9,8 +9,7 @@ data/scale_auto.csv when the extractor accepted it, else empty (no scale).
 Selection (seed 0):
 - antweb1008607_p_1 (Aenictus), an annotated image;
 - casent0102556_p_1 (Strumigenys), a known scale error: its legend "0. 2 mm"
-  was read as 2 mm instead of 0.2 mm (scale_errors.csv of both unlabeled
-  runs). Its genus has enough mor_dig rows for a genus-level WL reference,
+  was read as 2 mm instead of 0.2 mm. Its genus has enough mor_dig rows for a genus-level WL reference,
   which a scale_error needs;
 - 38 unannotated images (the CV models never trained on them), one per
   genus, from 38 genera drawn at random among genera with >= 5 mor_dig rows.
@@ -28,7 +27,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.flag_outliers import genus_of  # noqa: E402
+from scripts.flag_new_images import genus_of  # noqa: E402
 
 FIXED = ["antweb1008607_p_1", "casent0102556_p_1"]
 

@@ -29,6 +29,8 @@ from scripts.flag_new_images import (
     read_meta,
     read_name_list,
     root_path,
+    segment_features,
+    strip_ext,
     unflip,
     z_from_stats,
 )
@@ -475,6 +477,22 @@ class FlagTableTests(unittest.TestCase):
             [row[f"check_{k}_level"] for k in "ABCDE"],
             ["global", "global", "global", "model", "model"],
         )
+
+
+class HelperTests(unittest.TestCase):
+    def test_strip_ext(self):
+        self.assertEqual(strip_ext("casent0001_p_1.jpg"), "casent0001_p_1")
+        self.assertEqual(strip_ext("casent0001_p_1.JPEG"), "casent0001_p_1")
+        self.assertEqual(strip_ext("casent0001_p_1"), "casent0001_p_1")
+        self.assertEqual(strip_ext("a.jpg.png"), "a.jpg.png")
+
+    def test_point_order_does_not_change_features(self):
+        a = segment_features([10], [20], [110], [120], [200], [400])
+        b = segment_features([110], [120], [10], [20], [200], [400])
+        pd.testing.assert_frame_equal(a, b)
+        self.assertAlmostEqual(a["angle_deg"][0], 45.0)
+        self.assertAlmostEqual(a["mid_x_rel"][0], 0.3)
+        self.assertAlmostEqual(a["mid_y_rel"][0], 0.175)
 
 
 if __name__ == "__main__":

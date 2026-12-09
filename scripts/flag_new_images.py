@@ -1,8 +1,8 @@
 """
 Outlier flags for images that are NOT in data/mor_dig.csv.
 
-scripts/flag_outliers.py needs the image's own mor_dig row (species, TL, WL).
-This script only needs the image and, optionally, its genus (or species) and
+The image's own mor_dig row (species, TL, WL) is not used. This script only
+needs the image and, optionally, its genus (or species) and
 scale. It compares the prediction with reference tables built once from
 mor_dig + the WL annotations (`build-references`), per genus when the genus
 is known and has enough reference rows, otherwise globally.
@@ -44,8 +44,8 @@ E  Heatmap models only: peak confidence (softmax probability of each
    inconsistency (distance between the prediction and the prediction on the
    mirrored image mapped back, / diagonal) too HIGH.
 
-Robust z and the MAD floor are the ones of flag_outliers.py. A and B are
-two-sided; D, E are one-sided. flag_level: scale_error (A' ratio beyond the
+Robust z = 0.6745 (x - median) / MAD, with MAD floored at
+--mad-floor * |median|. A and B are two-sided; D, E are one-sided. flag_level: scale_error (A' ratio beyond the
 limits against a genus-level reference while the pixel checks B', C, D, E
 are clean), high (>= 2 checks), review
 (1), ok (0).
@@ -65,14 +65,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.flag_outliers import (  # noqa: E402
-    MAD_TO_SIGMA,
-    POSITION_FEATURES,
-    genus_of,
-    segment_features,
-    strip_ext,
-)
-
+MAD_TO_SIGMA = 0.6745  # robust z = 0.6745 * (x - median) / MAD
+EXT_RE = re.compile(r"\.jpe?g$", flags=re.IGNORECASE)
+POSITION_FEATURES = ("angle_deg", "mid_x_rel", "mid_y_rel")
 KEY_RE = re.compile(r"\.(jpe?g|png|tiff?)$", flags=re.IGNORECASE)
 REF_DIR = Path("outputs/analysis/flag_references")
 DATA_REF_FILE = "references.csv"
@@ -86,6 +81,36 @@ FLAGS = {
     "D": "flag_D_fold_spread",
     "E": "flag_E_heatmap",
 }
+
+
+def strip_ext(name):
+    """`casent0001_p_1.jpg` -> `casent0001_p_1` (mor_dig has no extension)."""
+    return EXT_RE.sub("", str(name))
+
+
+def genus_of(species):
+    """Genus = first word of the species name."""
+    return str(species).split()[0]
+
+
+def segment_features(x1, y1, x2, y2, width, height):
+    """
+    Angle (degrees, image coordinates, left point first) and relative
+    midpoint of a WL segment. Points are re-sorted left-to-right as in
+    AntLandmarkDataset so predicted and true angles are comparable.
+    NaN coordinates (no ground truth) give NaN features.
+    """
+    p = np.stack([x1, y1, x2, y2], axis=1).astype(float)
+    swap = (p[:, 0] > p[:, 2]) | ((p[:, 0] == p[:, 2]) & (p[:, 1] > p[:, 3]))
+    p[swap] = p[swap][:, [2, 3, 0, 1]]
+    dx, dy = p[:, 2] - p[:, 0], p[:, 3] - p[:, 1]
+    return pd.DataFrame(
+        {
+            "angle_deg": np.degrees(np.arctan2(dy, dx)),
+            "mid_x_rel": (p[:, 0] + p[:, 2]) / 2 / np.asarray(width, dtype=float),
+            "mid_y_rel": (p[:, 1] + p[:, 3]) / 2 / np.asarray(height, dtype=float),
+        }
+    )
 
 
 def image_key(name):
@@ -352,7 +377,7 @@ def lookup(refs, quantity, genus, min_count):
 
 
 def z_from_stats(value, median, mad, mad_floor):
-    """Robust z with the MAD floor of flag_outliers.robust_z; NaN if undefined."""
+    """Robust z with the floored MAD; NaN if undefined."""
     mad = max(mad, mad_floor * abs(median)) if np.isfinite(mad) else np.nan
     if not np.isfinite(mad) or mad == 0 or not np.isfinite(value):
         return np.nan
