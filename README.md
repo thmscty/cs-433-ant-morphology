@@ -432,9 +432,7 @@ On the test images, the paired heatmap − ResNet34 endpoint error is −23.1 px
 (bootstrap 95% CI [−32.0, −12.2]). The WL MAE difference is −0.0117 mm, but its
 CI [−0.0246, +0.0011] includes zero. Of the four clear ResNet34 failures, two are
 fixed, Melophorus drops from 46% to 10% error and Aenictus remains wrong (19%
-too short). `notebooks/08_outlier_detection.ipynb` (`MODEL = "cv_heatmap"`)
-compares the flags of both models. The log of results is
-`outputs/experiments.md`.
+too short). The log of results is `outputs/experiments.md`.
 
 ### Mean-landmark baseline
 
