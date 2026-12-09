@@ -166,41 +166,7 @@ the later validation/test split: its scores are exploratory until rules are
 frozen using training data only. Accepted OCR can still have an incorrect bar
 length, so report coverage and inspect large errors.
 
-### Outlier flagging of landmark predictions
-
-`scripts/flag_outliers.py` flags validation predictions whose error looks too
-large, following the feedback "if a species is an outlier compared to the
-others, we could remove it". It reads `outputs/analysis/<model>/val_errors.csv`
-and only writes new files; no data are deleted. Genus = first word of the
-`mor_dig.csv` species (each species appears once).
-
-- **A, reference error:** `|pred_wl_mm - mor_dig.WL| / mor_dig.WL > 0.20`.
-  The script first prints how closely `mor_dig.WL` matches `true_wl_mm`
-  (median 2.4–3%). Images where they differ by more than 10%
-  (`--ref-disagreement`) are skipped as `reference_disagreement` and counted
-  separately: mor_dig is not a trustworthy reference for them.
-- **B, length vs genus:** robust z (`0.6745 (x - median) / MAD`) of predicted
-  WL/TL against the ground-truth WL/TL of all 3542 `mor_dig` rows of the genus.
-  The check flags `|z_pred| > 3.5` only when `|z_true| <= 3.5`, so a genuinely
-  unusual ant does not count as a model error. WL/TL varies about 5% within a
-  genus, compared with 23% for raw WL.
-- **C, position vs genus:** robust z of the predicted WL segment angle and of its
-  relative midpoint, against ground-truth landmarks of the genus
-  (`load_annotations` in `src/datasets/ant_landmarks.py`, which applies the
-  Y flip). If fewer than 50% of images belong to a large enough genus, the script
-  uses a global reference and reports that. Like check B, an image is flagged
-  only when some predicted feature has `|z| > 3.5` and no feature of the true
-  segment does (`true_position_outlier` is False). An unusually framed photo
-  therefore does not count as a model error.
-
-Robust z uses `MAD = max(MAD, 0.02 * |median|)` (`--mad-floor`), so genera with
-nearly identical reference values do not produce extreme z-scores. Genera with
-fewer than 5 reference rows, or a floored MAD of 0, are `not_scored`.
-
-```bash
-python scripts/flag_outliers.py --model landmarks_resnet34_geomaug_s1
-# -> outliers.csv (values, z-scores, checks_fired, flag_any) and outliers_examples.png
-```
+### Out-of-fold predictions
 
 Out-of-fold predictions of the 5-fold CV runs (`saved/cv_resnet34_s1_f0..f4`) give
 every train+val image (423) exactly one prediction from the fold model that held
@@ -208,7 +174,6 @@ it out. The fixed test part (74 images) is in no fold and is not predicted:
 
 ```bash
 python scripts/predict_oof.py --runs cv_resnet34_s1 --out-name cv_resnet34_oof
-python scripts/flag_outliers.py --model cv_resnet34_oof
 ```
 
 Each fold's model is built from its run's `config.yaml` (any architecture), and
@@ -234,37 +199,15 @@ positive scales (`src/utils/auto_scale.py`). Other images get
 
 ```bash
 python scripts/predict_unlabeled.py        # -> outputs/analysis/unlabeled_cv_ensemble/val_errors.csv
-python scripts/flag_outliers.py --model unlabeled_cv_ensemble
-python scripts/show_landmarks.py --model unlabeled_cv_ensemble --most-flagged 12 --grid
 
 # same with the heatmap CV models
 python scripts/predict_unlabeled.py --runs cv_heatmap_s1 --out-name unlabeled_cv_heatmap_ensemble
-python scripts/flag_outliers.py --model unlabeled_cv_heatmap_ensemble
 ```
 
-Without ground truth, `flag_outliers.py` handles the checks as follows:
-- **A** compares the prediction with `mor_dig.WL` without the
-  `reference_disagreement` guard. A flag can therefore come from a wrong
-  mor_dig value or automatic scale.
-- **B** works as before.
-- **C** uses the annotated genus reference but skips the true-position rule.
-- **D** flags robust z of `fold_spread_px` > 3.5, computed across all images.
-- `no_scale` images skip A and B; C and D work in pixels.
+`show_landmarks.py` draws only the prediction when `true_*` is empty, adds fold
+points as small dots and shows `mor_dig.WL` in the title.
 
-The summary lists how many images each check scored, did not score, or skipped
-for lack of a scale.
-
-`flag_level` combines the checks:
-- `scale_error`: predicted / mor_dig WL > 5 or < 0.3 (`--scale-ratio-high/-low`),
-  and neither pixel-space check (C, D) fired. The landmarks look fine but the mm
-  conversion does not. These images are also written to `scale_errors.csv`, with
-  the OCR legend and the implied px/mm, for the scale-extraction step.
-- `high`: 2 or more checks fired.
-- `review`: exactly 1 check fired.
-- `ok`: no check fired. `show_landmarks.py` draws only the prediction when `true_*`
-is empty, adds fold points as small dots and shows `mor_dig.WL` in the title.
-
-#### Images that are not in mor_dig.csv
+### Flagging images that are not in mor_dig.csv
 
 `scripts/flag_new_images.py` flags predictions for images that have no
 `mor_dig.csv` row. It does not use the image's own WL or TL. Each prediction is
@@ -317,43 +260,41 @@ this with `scripts/demo_images.txt`.
   their median flip distance is 8.8% of the diagonal for `cv_heatmap_s1`,
   against 0.6% for `cv_heatmap_aug_s1`.
 
-`flag_level` works as in `flag_outliers.py`. `scale_error` needs the A′ ratio
-out of range while the pixel checks are clean: no B′ flag (WL/body is in pixels,
-so a wrong scale cannot trigger it), no position outlier (counted or not), and no
-D or E flag. Summaries count it separately from `high` and
+`flag_level` combines the checks: `high` when 2 or more checks fire, `review`
+when exactly 1 fires, `ok` when none does. `scale_error` takes priority: it needs
+the A′ ratio out of range while the pixel checks are clean: no B′ flag (WL/body
+is in pixels, so a wrong scale cannot trigger it), no position outlier (counted
+or not), and no D or E flag. Summaries count it separately from `high` and
 `review`.
 
 **Validation** (`scripts/validate_flag_new_images.py`) runs the checks on the
 423 annotated out-of-fold images as if they were new. Each fold is predicted by
 the model that did not see it, and the references are rebuilt without that
 fold. The genus and the annotated scale are passed as metadata. Check D needs
-5 models per image, so it is not available here. The script compares the
-result with `flag_outliers.py` on the same predictions. Results are in
+5 models per image, so it is not available here. Results are in
 `outputs/analysis/flag_new_validation_<oof>/summary.md`. "Flagged" means
-`high` or `review`; `scale_error` was 0 for both pipelines on all three
-models.
+`high` or `review`; `scale_error` was 0 on all three models.
 
-| CV runs | OOF WL MAE / MAPE | flagged: current / new (mask) | error > 10% flagged: current / new | error > 20% flagged: current / new | flagged with error < 5%: current / new | E fired (flip part) |
+| CV runs | OOF WL MAE / MAPE | flagged (mask) | error > 10% flagged | error > 20% flagged | flagged with error < 5% | E fired (flip part) |
 |---|---|---|---|---|---|---|
-| `cv_heatmap_s1` | 0.0360 mm / 2.70% | 8 / 26 | 2 / 2 of 8 | none | 5 / 17 of 365 | 16 (off) |
-| `cv_heatmap_aug_s1` | 0.0362 mm / 2.76% | 8 / 37 | 2 / 2 of 6 | none | 3 / 24 of 351 | 28 (4) |
-| `cv_resnet34_s1` | 0.0714 mm / 5.23% | 9 / 10 | 7 / 3 of 55 | 4 / 0 of 6 | 1 / 4 of 249 | n/a |
+| `cv_heatmap_s1` | 0.0360 mm / 2.70% | 26 | 2 of 8 | none | 17 of 365 | 16 (off) |
+| `cv_heatmap_aug_s1` | 0.0362 mm / 2.76% | 37 | 2 of 6 | none | 24 of 351 | 28 (4) |
+| `cv_resnet34_s1` | 0.0714 mm / 5.23% | 10 | 3 of 55 | 0 of 6 | 4 of 249 | n/a |
 
 The C rule above was added after the first validation. Without it, C fired
-alone on 20–26 images per model, and the new pipeline flagged 52 heatmap
+alone on 20–26 images per model, and the pipeline flagged 52 heatmap
 images (38 of them with error < 5%) and 30 ResNet-34 images.
 
 `cv_heatmap_aug_s1` is the only run whose E includes flip consistency. E fires
 on 28 images. Both of the run's flagged images with error > 10% come from E:
 the 17.1% one through the flip test, the 11.0% one through low confidence. The 4
 flip flags all have errors of 6.7–17.1%, while the OOF median error is about 2%.
-The flip test is few but precise flags. Low confidence alone is noisier. Without the image's own mor_dig values,
-the new pipeline still flags more good images than the current one. It also
-misses the worst ResNet-34 failures. On those images the true WL / body
-ratio is itself unusual for the genus, so a wrong prediction moves the ratio
-toward the genus median rather than away from it. Read the flags of new images
-as a list of images to review, not as an error detector as strong as
-`flag_outliers.py` with mor_dig.
+The flip test is few but precise flags. Low confidence alone is noisier. The
+pipeline flags many good images and misses the worst ResNet-34 failures. On
+those images the true WL / body ratio is itself unusual for the genus, so a
+wrong prediction moves the ratio toward the genus median rather than away from
+it. Read the flags of new images as a list of images to review, not as an error
+detector.
 
 ```bash
 python scripts/validate_flag_new_images.py --oof cv_heatmap_oof --runs cv_heatmap_s1
@@ -410,7 +351,6 @@ iterations, early stop 10); only the model and loss differ:
 ```bash
 bash scripts/queues/cv_heatmap_s1.sh             # saved/cv_heatmap_s1_f0..f4, ~10 min per fold
 python scripts/predict_oof.py --runs cv_heatmap_s1 --out-name cv_heatmap_oof
-python scripts/flag_outliers.py --model cv_heatmap_oof
 ```
 
 The held-out test part was then evaluated **once**, on the two models trained on

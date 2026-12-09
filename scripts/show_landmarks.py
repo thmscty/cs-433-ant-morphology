@@ -4,13 +4,11 @@ Reads a predictions CSV in the val_errors.csv format (coordinates already in
 image pixels, origin top-left). Rows without ground truth (empty true_*) show
 the prediction only; per-fold points (fold<k>_x1..y2, e.g. from
 predict_unlabeled.py) are drawn as small dots. Titles show the species and
-mor_dig WL; if an outliers.csv sits next to it, flags are added as well.
+mor_dig WL.
 
 Examples:
     python scripts/show_landmarks.py --model cv_resnet34_oof --images antweb1038566_p_1
-    python scripts/show_landmarks.py --model cv_resnet34_oof --flagged
     python scripts/show_landmarks.py --model cv_resnet34_oof --worst 10
-    python scripts/show_landmarks.py --model unlabeled_cv_ensemble --most-flagged 12 --grid
 """
 
 import argparse
@@ -39,19 +37,6 @@ def load(model, mor_dig_path=ROOT / "data" / "mor_dig.csv"):
         m = pd.read_csv(mor_dig_path)
         m = m.assign(stem=m.image.map(stem)).rename(columns={"WL": "mor_dig_wl_mm"})
         df = df.merge(m[["stem", "species", "mor_dig_wl_mm"]], on="stem", how="left")
-    out = folder / "outliers.csv"
-    if out.exists():
-        o = pd.read_csv(out)
-        o["stem"] = o.image.map(stem)
-        keep = [
-            "stem",
-            "flag_any",
-            "checks_fired",
-            "n_checks",
-            "rel_err_ref",
-            "z_fold_spread",
-        ]
-        df = df.merge(o[[c for c in keep if c in o]], on="stem", how="left")
     return df, folder
 
 
@@ -85,8 +70,6 @@ def title_of(row):
     if pd.notna(row.get("ape_pct")):
         parts.append(f"err {row.ape_pct:.1f}%")
     title += "\n" + " | ".join(parts)
-    if isinstance(row.get("checks_fired"), str) and row.checks_fired not in ("", "-"):
-        title += f" | flags: {row.checks_fired}"
     return title
 
 
@@ -140,13 +123,7 @@ def main():
     p.add_argument("--model", default="cv_resnet34_oof")
     sel = p.add_mutually_exclusive_group(required=True)
     sel.add_argument("--images", nargs="+", help="image names (with or without .jpg)")
-    sel.add_argument("--flagged", action="store_true", help="all images with flag_any")
     sel.add_argument("--worst", type=int, help="N images with the largest WL error")
-    sel.add_argument(
-        "--most-flagged",
-        type=int,
-        help="N flagged images with the most checks fired (needs outliers.csv)",
-    )
     p.add_argument("--images-dir", default=str(ROOT / "data" / "images" / "original"))
     p.add_argument("--out", help="output folder (default: <model>/landmark_plots)")
     p.add_argument(
@@ -161,26 +138,6 @@ def main():
         missing = wanted - set(rows.stem)
         if missing:
             print("Not in predictions:", ", ".join(sorted(missing)))
-    elif args.flagged:
-        if "flag_any" not in df:
-            raise SystemExit(
-                "No outliers.csv for this model: run flag_outliers.py first."
-            )
-        rows = df[df.flag_any.fillna(False).astype(bool)]
-    elif args.most_flagged:
-        if "n_checks" not in df:
-            raise SystemExit("No n_checks in outliers.csv: run flag_outliers.py first.")
-        # same order as flag_outliers.rank_flagged / outliers_examples.png
-        keys = [
-            c
-            for c in ["n_checks", "abs_wl_err_mm", "rel_err_ref", "z_fold_spread"]
-            if c in df
-        ]
-        rows = (
-            df[df.n_checks.fillna(0) > 0]
-            .sort_values(keys, ascending=False, na_position="last")
-            .head(args.most_flagged)
-        )
     else:
         rows = df.nlargest(args.worst, "ape_pct")
     if rows.empty:

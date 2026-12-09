@@ -5,7 +5,7 @@ Landmark predictions for the mor_dig images that have no WL annotation
 Every fold model predicts every image. The prediction is the coordinate-wise
 median of the 5 fold points; `fold_spread_px` (mean distance of the fold
 points to the median point, over both landmarks) measures how much the
-models disagree and feeds check D of scripts/flag_outliers.py.
+models disagree.
 
 Pixels are converted to mm with data/scale_auto.csv through
 src.utils.auto_scale (only accepted, finite, positive scales). Images
@@ -15,7 +15,6 @@ Output: outputs/analysis/<out_name>/val_errors.csv in the val_errors.csv
 format, with empty true_* / error columns, plus fold points and scale info.
 
     python scripts/predict_unlabeled.py
-    python scripts/flag_outliers.py --model unlabeled_cv_ensemble
 """
 
 import argparse

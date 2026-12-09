@@ -3,14 +3,6 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from scripts.flag_outliers import (
-    add_availability,
-    check_fold_spread,
-    check_length_vs_genus,
-    check_position,
-    check_reference_error,
-    combine_flags,
-)
 from scripts.predict_unlabeled import (
     build_table,
     ensemble,
@@ -110,107 +102,6 @@ class BuildTableTests(unittest.TestCase):
         self.assertTrue((df["fold_spread_px"] == 0).all())
 
 
-def unlabeled_rows():
-    """Two predictions without ground truth, one of them without a scale."""
-    return pd.DataFrame(
-        {
-            "image": ["a.jpg", "b.jpg"],
-            "genus": ["G", "G"],
-            "width": [1000.0, 1000.0],
-            "height": [500.0, 500.0],
-            "true_x1": np.nan,
-            "true_y1": np.nan,
-            "true_x2": np.nan,
-            "true_y2": np.nan,
-            "true_wl_mm": np.nan,
-            "pred_x1": [100.0, 100.0],
-            "pred_y1": [200.0, 200.0],
-            "pred_x2": [400.0, 400.0],
-            "pred_y2": [250.0, 250.0],
-            "pred_wl_mm": [2.0, np.nan],
-            "ref_wl_mm": [1.0, 1.0],
-            "ref_tl_mm": [5.0, 5.0],
-            "scale_status": ["accepted", "no_scale"],
-        }
-    )
-
-
-class MissingGroundTruthTests(unittest.TestCase):
-    def test_availability(self):
-        df = add_availability(unlabeled_rows())
-        self.assertFalse(df["has_ground_truth"].any())
-        self.assertEqual(df["scale_status"].tolist(), ["accepted", "no_scale"])
-
-    def test_scale_status_is_derived_when_absent(self):
-        df = add_availability(unlabeled_rows().drop(columns="scale_status"))
-        self.assertEqual(df["scale_status"].tolist(), ["accepted", "no_scale"])
-
-    def test_check_a_unguarded_and_no_scale(self):
-        df = check_reference_error(add_availability(unlabeled_rows()), 0.2, 0.1)
-        self.assertEqual(df["check_A_status"].tolist(), ["scored", "no_scale"])
-        self.assertEqual(df["flag_A_ref_error"].tolist(), [True, False])
-
-    def test_check_b_no_scale(self):
-        mor_dig = pd.DataFrame(
-            {
-                "species": ["G x"] * 6,
-                "TL": [5.0] * 6,
-                "WL": [1.0, 1.0, 1.1, 0.9, 1.0, 1.05],
-            }
-        )
-        df = check_length_vs_genus(
-            add_availability(unlabeled_rows()), mor_dig, 3.5, 5, 0.02
-        )
-        self.assertEqual(df["check_B_status"].tolist(), ["scored", "no_scale"])
-        self.assertEqual(df["flag_B_length_genus"].tolist(), [True, False])
-
-    def test_check_c_skips_true_rule_without_ground_truth(self):
-        ref = pd.DataFrame(
-            {
-                "genus": ["G"] * 6,
-                "angle_deg": [-30.0, -31, -29, -30, -32, -28],
-                "mid_x_rel": [0.25, 0.26, 0.24, 0.25, 0.25, 0.26],
-                "mid_y_rel": [0.45, 0.44, 0.46, 0.45, 0.45, 0.44],
-            }
-        )
-        df, mode, _ = check_position(
-            add_availability(unlabeled_rows()), ref, 3.5, 5, 0.5, 0.02
-        )
-        self.assertEqual(mode, "genus")
-        self.assertTrue(df["pred_position_outlier"].all())
-        self.assertFalse(df["true_position_outlier"].any())
-        self.assertTrue(df["flag_C_position"].all())  # also for the no_scale row
-
-    def test_check_d(self):
-        df = pd.DataFrame({"fold_spread_px": [10.0, 11, 9, 10, 12, 10, 80]})
-        df = check_fold_spread(df, 3.5, 5, 0.02)
-        self.assertEqual(df["flag_D_fold_spread"].tolist(), [False] * 6 + [True])
-        self.assertTrue((df["check_D_status"] == "scored").all())
-
-    def test_check_d_low_spread_is_not_flagged(self):
-        df = pd.DataFrame({"fold_spread_px": [10.0, 11, 9, 10, 12, 10, 0]})
-        self.assertFalse(
-            check_fold_spread(df, 3.5, 5, 0.02)["flag_D_fold_spread"].any()
-        )
-
-    def test_check_d_not_available_without_folds(self):
-        df = check_fold_spread(pd.DataFrame({"x": [1.0]}), 3.5, 5, 0.02)
-        self.assertEqual(df["check_D_status"].tolist(), ["not_available"])
-
-    def test_combine_counts_checks(self):
-        df = pd.DataFrame(
-            {
-                "flag_A_ref_error": [True, False],
-                "flag_B_length_genus": [False, False],
-                "flag_C_position": [True, False],
-                "flag_D_fold_spread": [True, False],
-            }
-        )
-        df = combine_flags(df)
-        self.assertEqual(df["checks_fired"].tolist(), ["ACD", "-"])
-        self.assertEqual(df["n_checks"].tolist(), [3, 0])
-
-
 class ShowLandmarksTests(unittest.TestCase):
     def row(self, **kw):
         base = {
@@ -227,7 +118,6 @@ class ShowLandmarksTests(unittest.TestCase):
             "fold0_x1": 1.0,
             "fold1_x1": 2.0,
             "fold10_x1": 3.0,
-            "checks_fired": "CD",
         }
         base.update(kw)
         return pd.Series(base)
@@ -239,7 +129,6 @@ class ShowLandmarksTests(unittest.TestCase):
         self.assertIn("WL mor_dig 1.23 mm", title)
         self.assertIn("pred n/a (no scale)", title)
         self.assertNotIn("true", title)
-        self.assertIn("flags: CD", title)
 
     def test_title_with_truth(self):
         row = self.row(

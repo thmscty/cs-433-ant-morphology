@@ -7,7 +7,7 @@ For each CV fold k:
   that never saw them; the coordinates are checked against the existing
   out-of-fold val_errors.csv), with peak confidence and, for flip-trained
   models, the mirrored pass. Check D needs several models per image and is
-  therefore not available, as in the current pipeline on OOF predictions.
+  therefore not available.
 - the reference tables are rebuilt WITHOUT the images of fold k (neither
   their mor_dig row nor their annotation is used), so no image is compared
   with itself. Only the genus (from mor_dig species) and the annotated scale
@@ -15,10 +15,8 @@ For each CV fold k:
 - body length comes from the mask ("mask" variant) or from the foreground
   box only ("bbox" variant, as for images without a mask).
 
-The flags are compared with the current pipeline (scripts/flag_outliers.py,
-rerun here on the same val_errors.csv in a temporary folder, so the
-comparison uses the current code): agreement, flag_level crosstab, and how
-many known failures (true WL error > --fail-pct) are caught.
+The summary reports how often each check fires and how many known failures
+(true WL error > --fail-pct) are caught.
 
     python scripts/validate_flag_new_images.py --oof cv_heatmap_oof --runs cv_heatmap_s1
 
@@ -26,11 +24,7 @@ Output: outputs/analysis/<out_name>/comparison.csv and summary.md.
 """
 
 import argparse
-import contextlib
-import io
-import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +34,6 @@ from omegaconf import OmegaConf
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts import flag_outliers  # noqa: E402
 from scripts.flag_new_images import (  # noqa: E402
     BODY_FILE,
     FLAGS,
@@ -57,35 +50,6 @@ from scripts.flag_new_images import (  # noqa: E402
     trained_with_flip,
 )
 from scripts.predict_oof import fold_config  # noqa: E402
-
-LEVELS = ["scale_error", "high", "review", "ok"]
-
-
-def current_pipeline(oof_dir, args):
-    """flag_outliers.py on a copy of val_errors.csv; returns its outliers.csv."""
-    with tempfile.TemporaryDirectory() as tmp:
-        model_dir = Path(tmp) / "oof"
-        model_dir.mkdir()
-        shutil.copy(oof_dir / "val_errors.csv", model_dir / "val_errors.csv")
-        fo_args = flag_outliers.parse_args(
-            [
-                "--model",
-                "oof",
-                "--analysis-root",
-                tmp,
-                "--max-examples",
-                "0",
-                "--mor-dig",
-                args.mor_dig,
-                "--annotations",
-                args.annotations,
-                "--images-dir",
-                args.images_dir,
-            ]
-        )
-        with contextlib.redirect_stdout(io.StringIO()):
-            flag_outliers.main(fo_args)
-        return pd.read_csv(model_dir / "outliers.csv")
 
 
 def fold_runs(run_dirs):
@@ -169,22 +133,6 @@ def md_table(df, index=True, floatfmt=".1f"):
     return "\n".join(lines)
 
 
-def crosstab(a, b, name_a, name_b):
-    t = pd.crosstab(pd.Categorical(a, LEVELS), pd.Categorical(b, LEVELS), dropna=False)
-    t.index = [f"{name_a}: {v}" for v in t.index]
-    t.index.name = f"{name_a} \\ {name_b}"
-    t.columns = list(t.columns)
-    return t
-
-
-def kappa(a, b):
-    """Cohen's kappa of two boolean vectors."""
-    a, b = np.asarray(a, bool), np.asarray(b, bool)
-    po = (a == b).mean()
-    pe = a.mean() * b.mean() + (1 - a.mean()) * (1 - b.mean())
-    return np.nan if pe == 1 else (po - pe) / (1 - pe)
-
-
 def summary(cmp, new, args, flip):
     lines = [
         f"# flag_new_images validation: {args.oof} ({args.runs})",
@@ -225,40 +173,21 @@ def summary(cmp, new, args, flip):
         "",
     ]
 
-    for variant in ("mask", "bbox"):
-        cur, nw = cmp["current_flagged"], cmp[f"new_{variant}_flagged"]
-        lines += [
-            f"## Agreement with the current pipeline ({variant} body length)",
-            "",
-            f"flagged: both {int((cur & nw).sum())}, current only "
-            f"{int((cur & ~nw).sum())}, new only {int((~cur & nw).sum())}, neither "
-            f"{int((~cur & ~nw).sum())}; agreement {(cur == nw).mean():.1%}, "
-            f"Cohen's kappa {kappa(cur, nw):.2f}.",
-            "",
-            md_table(
-                crosstab(
-                    cmp["current_level"], cmp[f"new_{variant}_level"], "current", "new"
-                )
-            ),
-            "",
-        ]
-
     fail = cmp["ape_pct"] > args.fail_pct
     lines += [
         f"## Known failures (true WL error > {args.fail_pct:g}%) and flagged images",
         "",
-        "| set | n | flagged by current | flagged by new (mask) | flagged by new (bbox) |",
-        "|---|---|---|---|---|",
+        "| set | n | flagged (mask) | flagged (bbox) |",
+        "|---|---|---|---|",
     ]
     sets = [
         (f"error > {args.fail_pct:g}%", fail),
         ("error > 20%", cmp["ape_pct"] > 20),
-        ("flagged by current", cmp["current_flagged"]),
         ("error < 5% (false alarms)", cmp["ape_pct"] < 5),
     ]
     for name, sel in sets:
         lines.append(
-            f"| {name} | {int(sel.sum())} | {int(cmp.loc[sel, 'current_flagged'].sum())} | "
+            f"| {name} | {int(sel.sum())} | "
             f"{int(cmp.loc[sel, 'new_mask_flagged'].sum())} | "
             f"{int(cmp.loc[sel, 'new_bbox_flagged'].sum())} |"
         )
@@ -266,22 +195,15 @@ def summary(cmp, new, args, flip):
         "| scale_error (separate) | | "
         + " | ".join(
             str(int((cmp[c] == "scale_error").sum()))
-            for c in ("current_level", "new_mask_level", "new_bbox_level")
+            for c in ("new_mask_level", "new_bbox_level")
         )
         + " |"
     )
-    show = cmp[
-        fail
-        | (cmp["current_level"] != "ok")
-        | (cmp["new_mask_level"] != "ok")
-        | (cmp["new_bbox_level"] != "ok")
-    ]
+    show = cmp[fail | (cmp["new_mask_level"] != "ok") | (cmp["new_bbox_level"] != "ok")]
     cols = [
         "image",
         "genus",
         "ape_pct",
-        "current_level",
-        "current_checks",
         "new_mask_level",
         "new_mask_checks",
         "new_bbox_level",
@@ -289,7 +211,7 @@ def summary(cmp, new, args, flip):
     ]
     lines += [
         "",
-        "## Images flagged by either pipeline or with a known failure",
+        "## Flagged images and known failures",
         "",
         md_table(show.sort_values("ape_pct", ascending=False)[cols], index=False),
         "",
@@ -311,21 +233,12 @@ def main(args):
             f"no model reference for {args.runs}: run "
             f"`flag_new_images.py build-references --runs {args.runs}`"
         )
-    print(f"{args.oof}: {len(oof)} images | current pipeline ...", flush=True)
-    current = current_pipeline(oof_dir, args)
-    print("new pipeline, per fold:", flush=True)
+    print(f"{args.oof}: {len(oof)} images, per fold:", flush=True)
     new, flip = new_flags(oof, mor_dig, annotated, body, model_refs, args)
 
-    cmp = oof[["image", "fold", "abs_wl_err_mm", "ape_pct"]].merge(
-        current[["image", "genus", "flag_level", "checks_fired", "flag_any"]].rename(
-            columns={
-                "flag_level": "current_level",
-                "checks_fired": "current_checks",
-                "flag_any": "current_flag_any",
-            }
-        ),
-        on="image",
-    )
+    genus = dict(zip(mor_dig["image"].map(image_key), mor_dig["species"].map(genus_of)))
+    cmp = oof[["image", "fold", "abs_wl_err_mm", "ape_pct"]].copy()
+    cmp.insert(1, "genus", cmp["image"].map(image_key).map(genus))
     for variant, df in new.items():
         cmp = cmp.merge(
             df[["image", "flag_level", "checks_fired", "flag_any"]].rename(
@@ -337,7 +250,7 @@ def main(args):
             ),
             on="image",
         )
-    for prefix in ("current", "new_mask", "new_bbox"):
+    for prefix in ("new_mask", "new_bbox"):
         cmp[f"{prefix}_flagged"] = cmp[f"{prefix}_level"].isin(["high", "review"])
     if len(cmp) != len(oof):
         raise RuntimeError("images lost while merging")
