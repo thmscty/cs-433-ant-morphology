@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
+from scripts import plot_flags as pf
 from scripts.flag_new_images import (
     FLAGS,
     body_lengths,
@@ -348,8 +349,8 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(df["c_alone"].tolist(), [True, False, False])
 
     def test_wl_body_outlier_blocks_scale_error(self):
-        # B' is pixel-only (WL px / body px): a wrong scale cannot make it
-        # fire, so off scale + B' means the landmarks themselves are wrong
+        # B is pixel-only (WL px / body px): a wrong scale cannot make it
+        # fire, so off scale + B means the landmarks themselves are wrong
         df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(1))
         df["off_scale"] = [True]
         df.loc[0, ["flag_A_wl_range", "flag_B_wl_body"]] = True
@@ -493,6 +494,106 @@ class HelperTests(unittest.TestCase):
         self.assertAlmostEqual(a["angle_deg"][0], 45.0)
         self.assertAlmostEqual(a["mid_x_rel"][0], 0.3)
         self.assertAlmostEqual(a["mid_y_rel"][0], 0.175)
+
+
+def notebook_check(
+    name, quantity, value, table, genus, min_n, floor, log, saved_z, fired
+):
+    """check() as defined in notebook 09 before it moved to plot_flags.check_row."""
+    from scripts import flag_new_images as fn
+
+    med, mad, level, n = fn.lookup(table, quantity, genus, min_n)
+    z = fn.z_from_stats(np.log(value) if log else value, med, mad, floor)
+    assert saved_z is None or np.isclose(z, saved_z, equal_nan=True), name
+    return pd.DataFrame(
+        {
+            "value": value,
+            "reference": f"{level} (n = {n})",
+            "median": np.exp(med) if log else med,
+            "MAD": mad,
+            "z": z,
+            "fired": "yes" if fired else "no",
+        },
+        index=[name],
+    )
+
+
+def notebook_genus_table(refs):
+    """The genus table of notebook 09 before it moved to plot_flags."""
+    wide = refs[refs["level"] == "genus"].pivot(
+        index="genus", columns="quantity", values=["n", "median", "mad"]
+    )
+    return pd.DataFrame(
+        {
+            "n (mor_dig)": wide[("n", "log_wl_mm")].astype("Int64"),
+            "median WL (mm)": np.exp(wide[("median", "log_wl_mm")].astype(float)),
+            "MAD (log WL)": wide[("mad", "log_wl_mm")].astype(float),
+            "n (annotated)": wide[("n", "wl_body_mask")].astype("Int64"),
+            "median WL / body": wide[("median", "wl_body_mask")].astype(float),
+            "median angle (deg)": wide[("median", "angle_deg")].astype(float),
+        }
+    )
+
+
+class PlotFlagsTableTests(unittest.TestCase):
+    """plot_flags.check_row / genus_reference_table match the notebook 09 code."""
+
+    def setUp(self):
+        rng = np.random.default_rng(0)
+        big = ["Big"] * 30 + ["Small"] * 3 + ["Other"] * 12
+        log_wl = rng.normal(0.0, 0.3, len(big))
+        ratio = rng.normal(0.4, 0.04, len(big))
+        angle = rng.normal(10.0, 5.0, len(big))
+        self.refs = pd.DataFrame(
+            group_stats("log_wl_mm", log_wl, big)
+            + group_stats("wl_body_mask", ratio, big)
+            + group_stats("angle_deg", angle, big)
+        )
+
+    def test_check_row_matches_notebook(self):
+        cases = [
+            # A: log scale, no MAD floor, genus reference
+            ("A WL (mm)", "log_wl_mm", 0.78, "Big", 0.0, True, True),
+            # B: genus too small -> global reference, default floor
+            ("B WL / body", "wl_body_mask", 0.41, "Small", 0.02, False, False),
+            # unknown genus -> global
+            ("C angle_deg", "angle_deg", -18.0, None, 0.02, False, False),
+        ]
+        for name, quantity, value, genus, floor, log, fired in cases:
+            want = notebook_check(
+                name, quantity, value, self.refs, genus, 5, floor, log, None, fired
+            )
+            got = pf.check_row(
+                name,
+                quantity,
+                value,
+                self.refs,
+                genus,
+                min_n=5,
+                floor=floor,
+                log=log,
+                saved_z=want["z"].iloc[0],
+                fired=fired,
+            )
+            pd.testing.assert_frame_equal(got, want)
+        self.assertEqual(
+            pf.check_row(
+                "B", "wl_body_mask", 0.41, self.refs, "Small", min_n=5, floor=0.02
+            )["reference"].iloc[0],
+            "global (n = 45)",
+        )
+
+    def test_check_row_asserts_saved_z(self):
+        with self.assertRaises(AssertionError):
+            pf.check_row(
+                "A", "log_wl_mm", 0.78, self.refs, "Big", min_n=5, floor=0.0, saved_z=99
+            )
+
+    def test_genus_reference_table_matches_notebook(self):
+        got = pf.genus_reference_table(self.refs)
+        pd.testing.assert_frame_equal(got, notebook_genus_table(self.refs))
+        self.assertEqual(sorted(got.index), ["Big", "Other", "Small"])
+        self.assertEqual(int(got.loc["Big", "n (mor_dig)"]), 30)
 
 
 if __name__ == "__main__":

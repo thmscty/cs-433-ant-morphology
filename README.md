@@ -233,22 +233,22 @@ reference, including the pool of the model reference, so that images of
 `mor_dig.csv` can be flagged as if they were new. The demo of notebook 09 does
 this with `scripts/demo_images.txt`.
 
-- **A′, WL vs genus range:** robust z of log(predicted WL in mm) against the
+- **A, WL vs genus range:** robust z of log(predicted WL in mm) against the
   mor_dig WL of the genus. It needs `px_per_mm`. A predicted WL more than 5 times,
   or less than 0.3 times, the genus median marks a `scale_error` candidate. An
   image whose genus is unknown, or has fewer than 5 rows, gets no candidate: the
   global WL range is too wide to tell a wrong scale from an unusual ant.
-- **B′, WL / body length:** predicted WL px divided by body length px, against
+- **B, WL / body length:** predicted WL px divided by body length px, against
   the same ratio on annotated images. Body length is the extent of the ant along
   its main axis. It comes from `data/images/mask/<name>.png` (head, mesosoma and
   gaster) when a mask exists. Otherwise it comes from a simple foreground
   segmentation: the oriented box of the largest blob. That box includes legs and
   the mount, so it has its own reference. The foreground segmentation fails on
-  about 13% of the annotated images, which leaves B′ unscored for them.
+  about 13% of the annotated images, which leaves B unscored for them.
 - **C, position:** angle and midpoint of the predicted segment against the
   annotated segments of the genus, or of all annotated images otherwise. New
   images have no annotated segment to show that an unusual position is real. A
-  position outlier therefore counts as C only when A′, B′, D or E also fires.
+  position outlier therefore counts as C only when A, B, D or E also fires.
   Uncounted outliers are marked `c_alone`.
 - **D, fold spread:** fold spread divided by the image diagonal, against the
   same models on unannotated reference images. If a run has no model
@@ -262,7 +262,7 @@ this with `scripts/demo_images.txt`.
 
 `flag_level` combines the checks: `high` when 2 or more checks fire, `review`
 when exactly 1 fires, `ok` when none does. `scale_error` takes priority: it needs
-the A′ ratio out of range while the pixel checks are clean: no B′ flag (WL/body
+the A ratio out of range while the pixel checks are clean: no B flag (WL/body
 is in pixels, so a wrong scale cannot trigger it), no position outlier (counted
 or not), and no D or E flag. Summaries count it separately from `high` and
 `review`.

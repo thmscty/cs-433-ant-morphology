@@ -19,10 +19,10 @@ Two subcommands:
 Checks (each records the reference level it used: genus / global / none, or
 model / batch / none for D and E):
 
-A' WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
+A  WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
    genus (global if the genus is unknown or too small). Needs a scale.
    pred WL / reference median WL > 5 or < 0.3 marks a candidate scale_error.
-B' WL / body length: pred WL px / body length px against true WL px / body
+B  WL / body length: pred WL px / body length px against true WL px / body
    length px of the annotated images. The body length is the extent of the
    ant along its main axis, from the segmentation mask (head + mesosoma +
    gaster) when one exists, otherwise from a simple foreground segmentation
@@ -32,7 +32,7 @@ B' WL / body length: pred WL px / body length px against true WL px / body
 C  Position: angle and relative midpoint of the predicted WL segment against
    the annotated segments of the genus, else of all annotated images.
    Without ground truth there is no true-segment guard, so a position
-   outlier counts as check C only when A', B', D or E also fires
+   outlier counts as check C only when A, B, D or E also fires
    (`c_alone` marks the uncounted ones; this rule was added after the first
    validation, where C alone was most of the false alarms).
 D  Fold spread: mean distance of the fold endpoints to the median endpoint,
@@ -45,10 +45,10 @@ E  Heatmap models only: peak confidence (softmax probability of each
    mirrored image mapped back, / diagonal) too HIGH.
 
 Robust z = 0.6745 (x - median) / MAD, with MAD floored at
---mad-floor * |median|. A and B are two-sided; D, E are one-sided. flag_level: scale_error (A' ratio beyond the
-limits against a genus-level reference while the pixel checks B', C, D, E
-are clean), high (>= 2 checks), review
-(1), ok (0).
+--mad-floor * |median|. A and B are two-sided; D, E are one-sided.
+flag_level: scale_error (A ratio beyond the limits against a genus-level
+reference while the pixel checks B, C, D, E are clean), high (>= 2 checks),
+review (1), ok (0).
 
 Output: outputs/analysis/<out_name>/flags.csv (one row per image).
 """
@@ -544,7 +544,7 @@ def prediction_table(names, preds):
 
 
 def check_wl_range(df, refs, z_thr, min_count, ratio_high, ratio_low):
-    """Check A': log(pred WL mm) vs genus/global mor_dig WL."""
+    """Check A: log(pred WL mm) vs genus/global mor_dig WL."""
     df["pred_wl_mm"] = df["pred_wl_px"] / df["px_per_mm"]
     z, level, median = reference_z(
         np.log(df["pred_wl_mm"].where(df["pred_wl_mm"] > 0)),
@@ -570,7 +570,7 @@ def check_wl_range(df, refs, z_thr, min_count, ratio_high, ratio_low):
 
 
 def check_wl_body(df, refs, z_thr, min_count, mad_floor):
-    """Check B': pred WL px / body px vs the reference of the same body source."""
+    """Check B: pred WL px / body px vs the reference of the same body source."""
     df["wl_body_ratio"] = df["pred_wl_px"] / df["body_px"]
     z = np.full(len(df), np.nan)
     level = np.full(len(df), "none", dtype=object)
@@ -718,10 +718,10 @@ def combine_new(df):
     checks_fired, n_checks, flag_any and flag_level.
 
     A position outlier alone is too noisy without ground truth (no
-    true-segment guard): C counts only when A', B', D or E also fires.
+    true-segment guard): C counts only when A, B, D or E also fires.
     `c_alone` marks the outliers that were not counted. The raw outlier
     still blocks scale_error (the landmarks themselves look wrong), as do
-    the other pixel-only checks B', D and E.
+    the other pixel-only checks B, D and E.
     """
     cols = list(FLAGS.values())
     df[cols] = df[cols].fillna(False).astype(bool)

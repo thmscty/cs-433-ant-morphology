@@ -1,6 +1,6 @@
 """
-Plotting helpers for notebooks/09_flag_new_images.ipynb (images not in
-mor_dig.csv). Images are downscaled to at most 800 px.
+Plotting and table helpers for notebooks/09_flag_new_images.ipynb (images not
+in mor_dig.csv). Images are downscaled to at most 800 px.
 """
 
 import numpy as np
@@ -96,3 +96,61 @@ def wl_boxplot(ax, wl, genus, n=10):
     ax.invert_yaxis()
     ax.set_xscale("log")
     ax.set_xlabel("mor_dig WL (mm, log scale)")
+
+
+def check_row(
+    name,
+    quantity,
+    value,
+    table,
+    genus=None,
+    *,
+    min_n,
+    floor,
+    log=False,
+    saved_z=None,
+    fired=None,
+):
+    """
+    One check as a table row: `value` against the reference row the script
+    uses (genus if it has >= min_n rows, else global). With `log`, the z is
+    computed on log(value) and the median is shown back in linear units.
+    The z is asserted equal to `saved_z` (the value in flags.csv).
+    """
+    import pandas as pd
+
+    from scripts.flag_new_images import lookup, z_from_stats
+
+    med, mad, level, n = lookup(table, quantity, genus, min_n)
+    z = z_from_stats(np.log(value) if log else value, med, mad, floor)
+    assert saved_z is None or np.isclose(z, saved_z, equal_nan=True), name
+    return pd.DataFrame(
+        {
+            "value": value,
+            "reference": f"{level} (n = {n})",
+            "median": np.exp(med) if log else med,
+            "MAD": mad,
+            "z": z,
+            "fired": "yes" if fired else "no",
+        },
+        index=[name],
+    )
+
+
+def genus_reference_table(refs):
+    """One row per genus: mor_dig WL and annotated WL / body and angle references."""
+    import pandas as pd
+
+    wide = refs[refs["level"] == "genus"].pivot(
+        index="genus", columns="quantity", values=["n", "median", "mad"]
+    )
+    return pd.DataFrame(
+        {
+            "n (mor_dig)": wide[("n", "log_wl_mm")].astype("Int64"),
+            "median WL (mm)": np.exp(wide[("median", "log_wl_mm")].astype(float)),
+            "MAD (log WL)": wide[("mad", "log_wl_mm")].astype(float),
+            "n (annotated)": wide[("n", "wl_body_mask")].astype("Int64"),
+            "median WL / body": wide[("median", "wl_body_mask")].astype(float),
+            "median angle (deg)": wide[("median", "angle_deg")].astype(float),
+        }
+    )
