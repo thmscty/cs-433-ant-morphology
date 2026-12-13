@@ -1,0 +1,9 @@
+defaults:
+  - inference_ant
+  - override model: landmark_ebnet
+  - override transforms/instance_transforms: ebnet
+  - _self_
+img_size: ${model.input_size.1}
+inferencer:
+  save_path: ant_landmarks_ebnet
+  from_pretrained: saved/landmarks_ebnet/model_best.pth

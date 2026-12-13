@@ -1,0 +1,19 @@
+train:
+  image:
+    _target_: torchvision.transforms.v2.Compose
+    transforms:
+      - _target_: torchvision.transforms.v2.ColorJitter
+        brightness: 0.3
+        contrast: 0.3
+        saturation: 0.3
+        hue: 0.02
+      - _target_: torchvision.transforms.v2.Grayscale
+      - _target_: torchvision.transforms.v2.Resize
+        size: ${model.input_size}
+inference:
+  image:
+    _target_: torchvision.transforms.v2.Compose
+    transforms:
+      - _target_: torchvision.transforms.v2.Grayscale
+      - _target_: torchvision.transforms.v2.Resize
+        size: ${model.input_size}

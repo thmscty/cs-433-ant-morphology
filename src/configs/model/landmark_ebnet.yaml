@@ -1,0 +1,4 @@
+_target_: src.model.ebnet.EBNet
+n_landmarks: 2
+pretrained: false
+input_size: [192, 256]

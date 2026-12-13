@@ -480,6 +480,11 @@ class BaseTrainer:
             self.logger.info(f"Saving checkpoint: {filename} ...")
         if save_best:
             best_path = str(self.checkpoint_dir / "model_best.pth")
+            # Inference-only best weights can omit large optimizer buffers.
+            # Numbered checkpoints still support resuming training.
+            if self.cfg_trainer.get("best_weights_only", False):
+                state.pop("optimizer")
+                state.pop("lr_scheduler")
             torch.save(state, best_path)
             if self.config.writer.log_checkpoints:
                 self.writer.add_checkpoint(best_path, str(self.checkpoint_dir.parent))
@@ -502,6 +507,11 @@ class BaseTrainer:
         # Checkpoints also store the Hydra config (not just tensors), which
         # torch >= 2.6 refuses by default. Only load checkpoints you made.
         checkpoint = torch.load(resume_path, self.device, weights_only=False)
+        if "optimizer" not in checkpoint or "lr_scheduler" not in checkpoint:
+            raise ValueError(
+                "This checkpoint only contains inference weights. Use "
+                "trainer.from_pretrained or resume from a numbered checkpoint."
+            )
         self.start_epoch = checkpoint["epoch"] + 1
         self.mnt_best = checkpoint["monitor_best"]
 

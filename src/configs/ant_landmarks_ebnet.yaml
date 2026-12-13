@@ -1,0 +1,18 @@
+defaults:
+  - ant_landmarks
+  - override model: landmark_ebnet
+  - override transforms/instance_transforms: ebnet
+  - _self_
+img_size: ${model.input_size.1}
+loss_function:
+  kind: mse
+optimizer:
+  _target_: torch.optim.SGD
+  lr: 0.03
+  momentum: 0.9
+  nesterov: true
+  weight_decay: 0.0
+writer:
+  run_name: landmarks_ebnet
+trainer:
+  best_weights_only: true
