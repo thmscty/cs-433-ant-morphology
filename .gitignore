@@ -15,6 +15,7 @@ data/*
 data/images/*
 !data/images/.gitkeep
 !data/metadata.csv
+!data/heatmap_grid.csv
 
 # Figures et résultats générés
 outputs/*
