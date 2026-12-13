@@ -245,11 +245,6 @@ this with `scripts/demo_images.txt`.
   segmentation: the oriented box of the largest blob. That box includes legs and
   the mount, so it has its own reference. The foreground segmentation fails on
   about 13% of the annotated images, which leaves B unscored for them.
-- **C, position:** angle and midpoint of the predicted segment against the
-  annotated segments of the genus, or of all annotated images otherwise. New
-  images have no annotated segment to show that an unusual position is real. A
-  position outlier therefore counts as C only when A, B, D or E also fires.
-  Uncounted outliers are marked `c_alone`.
 - **D, fold spread:** fold spread divided by the image diagonal, against the
   same models on unannotated reference images. If a run has no model
   reference, D uses the batch itself (at least 20 images).
@@ -263,8 +258,7 @@ this with `scripts/demo_images.txt`.
 `flag_level` combines the checks: `high` when 2 or more checks fire, `review`
 when exactly 1 fires, `ok` when none does. `scale_error` takes priority: it needs
 the A ratio out of range while the pixel checks are clean: no B flag (WL/body
-is in pixels, so a wrong scale cannot trigger it), no position outlier (counted
-or not), and no D or E flag. Summaries count it separately from `high` and
+is in pixels, so a wrong scale cannot trigger it) and no D or E flag. Summaries count it separately from `high` and
 `review`.
 
 **Validation** (`scripts/validate_flag_new_images.py`) runs the checks on the
@@ -281,9 +275,10 @@ fold. The genus and the annotated scale are passed as metadata. Check D needs
 | `cv_heatmap_aug_s1` | 0.0362 mm / 2.76% | 37 | 2 of 6 | none | 24 of 351 | 28 (4) |
 | `cv_resnet34_s1` | 0.0714 mm / 5.23% | 10 | 3 of 55 | 0 of 6 | 4 of 249 | n/a |
 
-The C rule above was added after the first validation. Without it, C fired
-alone on 20–26 images per model, and the pipeline flagged 52 heatmap
-images (38 of them with error < 5%) and 30 ResNet-34 images.
+A check C (angle and midpoint of the segment against the genus) was tried and
+removed: without ground truth it fired alone on 20–26 mostly correct images per
+model, and even alongside another check it raised predictions with WL errors
+below 0.5% to `high`.
 
 `cv_heatmap_aug_s1` is the only run whose E includes flip consistency. E fires
 on 28 images. Both of the run's flagged images with error > 10% come from E:

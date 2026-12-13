@@ -138,7 +138,7 @@ def check_row(
 
 
 def genus_reference_table(refs):
-    """One row per genus: mor_dig WL and annotated WL / body and angle references."""
+    """One row per genus: mor_dig WL and annotated WL / body references."""
     import pandas as pd
 
     wide = refs[refs["level"] == "genus"].pivot(
@@ -151,6 +151,5 @@ def genus_reference_table(refs):
             "MAD (log WL)": wide[("mad", "log_wl_mm")].astype(float),
             "n (annotated)": wide[("n", "wl_body_mask")].astype("Int64"),
             "median WL / body": wide[("median", "wl_body_mask")].astype(float),
-            "median angle (deg)": wide[("median", "angle_deg")].astype(float),
         }
     )

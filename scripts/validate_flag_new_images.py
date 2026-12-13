@@ -145,8 +145,7 @@ def summary(cmp, new, args, flip):
         f"{cmp['ape_pct'].mean():.2f}%.",
         "",
         "'Flagged' means flag_level high or review; scale_error is counted "
-        "separately. A position outlier counts as check C only when another "
-        "check fires.",
+        "separately.",
         "",
         "## Checks of the new pipeline (mask body length)",
         "",
@@ -167,8 +166,6 @@ def summary(cmp, new, args, flip):
     lines += [
         f"E split: low confidence {int(df['flag_E_confidence'].sum())}, "
         f"flip inconsistency {int(df['flag_E_flip'].sum())}. "
-        f"Position outliers not counted (C alone): {int(df['c_alone'].sum())} (mask), "
-        f"{int(new['bbox']['c_alone'].sum())} (bbox). "
         f"Body source of the bbox variant: {new['bbox']['body_source'].value_counts().to_dict()}.",
         "",
     ]
