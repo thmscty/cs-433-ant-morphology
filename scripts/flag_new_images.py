@@ -19,22 +19,16 @@ Two subcommands:
 Checks (each records the reference level it used: genus / global / none, or
 model / batch / none for D and E):
 
-A' WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
+A  WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
    genus (global if the genus is unknown or too small). Needs a scale.
    pred WL / reference median WL > 5 or < 0.3 marks a candidate scale_error.
-B' WL / body length: pred WL px / body length px against true WL px / body
+B  WL / body length: pred WL px / body length px against true WL px / body
    length px of the annotated images. The body length is the extent of the
    ant along its main axis, from the segmentation mask (head + mesosoma +
    gaster) when one exists, otherwise from a simple foreground segmentation
    (oriented bounding box of the largest foreground blob). The two sources
    have separate references because the foreground box includes legs,
    antennae and the mount. Works without a scale.
-C  Position: angle and relative midpoint of the predicted WL segment against
-   the annotated segments of the genus, else of all annotated images.
-   Without ground truth there is no true-segment guard, so a position
-   outlier counts as check C only when A', B', D or E also fires
-   (`c_alone` marks the uncounted ones; this rule was added after the first
-   validation, where C alone was most of the false alarms).
 D  Fold spread: mean distance of the fold endpoints to the median endpoint,
    divided by the image diagonal, against the spread of the same models on
    unannotated reference images (`model` level); against the current batch
@@ -45,10 +39,10 @@ E  Heatmap models only: peak confidence (softmax probability of each
    mirrored image mapped back, / diagonal) too HIGH.
 
 Robust z = 0.6745 (x - median) / MAD, with MAD floored at
---mad-floor * |median|. A and B are two-sided; D, E are one-sided. flag_level: scale_error (A' ratio beyond the
-limits against a genus-level reference while the pixel checks B', C, D, E
-are clean), high (>= 2 checks), review
-(1), ok (0).
+--mad-floor * |median|. A and B are two-sided; D, E are one-sided.
+flag_level: scale_error (A ratio beyond the limits against a genus-level
+reference while the pixel checks B, D, E are clean), high (>= 2 checks),
+review (1), ok (0).
 
 Output: outputs/analysis/<out_name>/flags.csv (one row per image).
 """
@@ -67,7 +61,6 @@ sys.path.insert(0, str(ROOT))
 
 MAD_TO_SIGMA = 0.6745  # robust z = 0.6745 * (x - median) / MAD
 EXT_RE = re.compile(r"\.jpe?g$", flags=re.IGNORECASE)
-POSITION_FEATURES = ("angle_deg", "mid_x_rel", "mid_y_rel")
 KEY_RE = re.compile(r"\.(jpe?g|png|tiff?)$", flags=re.IGNORECASE)
 REF_DIR = Path("outputs/analysis/flag_references")
 DATA_REF_FILE = "references.csv"
@@ -77,7 +70,6 @@ COORDS = ("x1", "y1", "x2", "y2")
 FLAGS = {
     "A": "flag_A_wl_range",
     "B": "flag_B_wl_body",
-    "C": "flag_C_position",
     "D": "flag_D_fold_spread",
     "E": "flag_E_heatmap",
 }
@@ -91,26 +83,6 @@ def strip_ext(name):
 def genus_of(species):
     """Genus = first word of the species name."""
     return str(species).split()[0]
-
-
-def segment_features(x1, y1, x2, y2, width, height):
-    """
-    Angle (degrees, image coordinates, left point first) and relative
-    midpoint of a WL segment. Points are re-sorted left-to-right as in
-    AntLandmarkDataset so predicted and true angles are comparable.
-    NaN coordinates (no ground truth) give NaN features.
-    """
-    p = np.stack([x1, y1, x2, y2], axis=1).astype(float)
-    swap = (p[:, 0] > p[:, 2]) | ((p[:, 0] == p[:, 2]) & (p[:, 1] > p[:, 3]))
-    p[swap] = p[swap][:, [2, 3, 0, 1]]
-    dx, dy = p[:, 2] - p[:, 0], p[:, 3] - p[:, 1]
-    return pd.DataFrame(
-        {
-            "angle_deg": np.degrees(np.arctan2(dy, dx)),
-            "mid_x_rel": (p[:, 0] + p[:, 2]) / 2 / np.asarray(width, dtype=float),
-            "mid_y_rel": (p[:, 1] + p[:, 3]) / 2 / np.asarray(height, dtype=float),
-        }
-    )
 
 
 def image_key(name):
@@ -273,7 +245,7 @@ def group_stats(quantity, values, genera=None):
 
 
 def annotated_table(annotations_path, images_dir, mor_dig):
-    """Annotated images: true segment, size, genus (may be NaN)."""
+    """Annotated images: true WL in px, size, genus (may be NaN)."""
     from src.datasets.ant_landmarks import load_annotations
 
     records, _ = load_annotations(annotations_path, images_dir)
@@ -286,7 +258,6 @@ def annotated_table(annotations_path, images_dir, mor_dig):
             "true_wl_px": np.hypot(lm[:, 2] - lm[:, 0], lm[:, 3] - lm[:, 1]),
         }
     )
-    df = pd.concat([df, segment_features(*lm.T, df["width"], df["height"])], axis=1)
     genus = mor_dig.assign(key=mor_dig["image"].map(strip_ext))
     genus["genus"] = genus["species"].map(genus_of)
     df["key"] = df["image"].map(strip_ext)
@@ -303,7 +274,6 @@ def build_data_references(mor_dig, annotated, body, exclude=()):
       log_wl_mm        log of mor_dig WL, per genus
       wl_body_mask     true WL px / mask body length px of annotated images
       wl_body_bbox     true WL px / foreground body length px
-      angle_deg, mid_x_rel, mid_y_rel   annotated WL segment position
     """
     excluded = {image_key(n) for n in exclude}
     md = mor_dig[~mor_dig["image"].map(image_key).isin(excluded)]
@@ -318,8 +288,6 @@ def build_data_references(mor_dig, annotated, body, exclude=()):
             ann["true_wl_px"] / ann[f"body_{source}_px"],
             ann["genus"],
         )
-    for name in POSITION_FEATURES:
-        rows += group_stats(name, ann[name], ann["genus"])
     return pd.DataFrame(rows)
 
 
@@ -544,7 +512,7 @@ def prediction_table(names, preds):
 
 
 def check_wl_range(df, refs, z_thr, min_count, ratio_high, ratio_low):
-    """Check A': log(pred WL mm) vs genus/global mor_dig WL."""
+    """Check A: log(pred WL mm) vs genus/global mor_dig WL."""
     df["pred_wl_mm"] = df["pred_wl_px"] / df["px_per_mm"]
     z, level, median = reference_z(
         np.log(df["pred_wl_mm"].where(df["pred_wl_mm"] > 0)),
@@ -570,7 +538,7 @@ def check_wl_range(df, refs, z_thr, min_count, ratio_high, ratio_low):
 
 
 def check_wl_body(df, refs, z_thr, min_count, mad_floor):
-    """Check B': pred WL px / body px vs the reference of the same body source."""
+    """Check B: pred WL px / body px vs the reference of the same body source."""
     df["wl_body_ratio"] = df["pred_wl_px"] / df["body_px"]
     z = np.full(len(df), np.nan)
     level = np.full(len(df), "none", dtype=object)
@@ -588,40 +556,6 @@ def check_wl_body(df, refs, z_thr, min_count, mad_floor):
     df["z_wl_body"] = z
     df["check_B_level"] = np.where(np.isfinite(z), level, "none")
     df["flag_B_wl_body"] = np.abs(np.nan_to_num(z)) > z_thr
-    return df
-
-
-def check_position_new(df, refs, z_thr, min_count, mad_floor):
-    """
-    Check C: angle / midpoint of the predicted segment. Per image, the genus
-    reference is used only if all three features have one, else global.
-    """
-    feats = segment_features(
-        df["pred_x1"],
-        df["pred_y1"],
-        df["pred_x2"],
-        df["pred_y2"],
-        df["width"],
-        df["height"],
-    )
-    indexes = [_quantity_index(refs, n) for n in POSITION_FEATURES]
-    levels = []
-    for genus in df["genus"]:
-        lev = {_pick(ix, genus, min_count)[2] for ix in indexes}
-        levels.append(
-            "genus" if lev == {"genus"} else ("none" if "none" in lev else "global")
-        )
-    df["check_C_level"] = levels
-    for name in POSITION_FEATURES:
-        df[f"pred_{name}"] = feats[name].to_numpy()
-        genera = [g if lev == "genus" else None for g, lev in zip(df["genus"], levels)]
-        df[f"z_{name}"], _, _ = reference_z(
-            df[f"pred_{name}"], genera, refs, name, min_count, mad_floor
-        )
-    z_cols = [f"z_{n}" for n in POSITION_FEATURES]
-    # raw outlier; combine_new counts it as check C only with another check
-    df["c_position_outlier"] = (df[z_cols].abs() > z_thr).any(axis=1)
-    df["flag_C_position"] = df["c_position_outlier"]
     return df
 
 
@@ -717,24 +651,12 @@ def combine_new(df):
     """
     checks_fired, n_checks, flag_any and flag_level.
 
-    A position outlier alone is too noisy without ground truth (no
-    true-segment guard): C counts only when A', B', D or E also fires.
-    `c_alone` marks the outliers that were not counted. The raw outlier
-    still blocks scale_error (the landmarks themselves look wrong), as do
-    the other pixel-only checks B', D and E.
+    scale_error needs the pixel-only checks B, D and E to be clean: a wrong
+    scale cannot make them fire, so if one does the landmarks themselves
+    look wrong.
     """
     cols = list(FLAGS.values())
     df[cols] = df[cols].fillna(False).astype(bool)
-    raw_c = (
-        df["c_position_outlier"].fillna(False).astype(bool)
-        if "c_position_outlier" in df
-        else df["flag_C_position"].copy()
-    )
-    others = [c for k, c in FLAGS.items() if k != "C"]
-    corroborated = df[others].any(axis=1)
-    df["c_position_outlier"] = raw_c
-    df["c_alone"] = raw_c & ~corroborated
-    df["flag_C_position"] = raw_c & corroborated
     df["checks_fired"] = [
         "".join(k for k, c in FLAGS.items() if row[c]) or "-"
         for _, row in df[cols].iterrows()
@@ -742,7 +664,7 @@ def combine_new(df):
     df["n_checks"] = df[cols].sum(axis=1)
     df["flag_any"] = df["n_checks"] > 0
     pixels_ok = ~(
-        df["flag_B_wl_body"] | raw_c | df["flag_D_fold_spread"] | df["flag_E_heatmap"]
+        df["flag_B_wl_body"] | df["flag_D_fold_spread"] | df["flag_E_heatmap"]
     )
     df["flag_level"] = np.select(
         [
@@ -773,9 +695,6 @@ def flag_table(pred, meta, body, refs, model_refs, args):
         args.scale_ratio_low,
     )
     df = check_wl_body(df, refs, args.z_threshold, args.min_genus_size, args.mad_floor)
-    df = check_position_new(
-        df, refs, args.z_threshold, args.min_genus_size, args.mad_floor
-    )
     df = check_fold_spread_new(
         df,
         model_refs,
@@ -818,11 +737,6 @@ OUTPUT_COLUMNS = [
     "wl_body_ratio",
     "z_wl_body",
     "check_B_level",
-    *[f"pred_{n}" for n in POSITION_FEATURES],
-    *[f"z_{n}" for n in POSITION_FEATURES],
-    "check_C_level",
-    "c_position_outlier",
-    "c_alone",
     "fold_spread_px",
     "fold_spread_rel",
     "z_fold_spread",
@@ -1066,7 +980,6 @@ def summarize(df):
         lines.append(
             f"check {key}: {int(df[FLAGS[key]].sum())} flagged | reference level {lv}"
         )
-    lines.append(f"position outliers not counted (C alone): {int(df['c_alone'].sum())}")
     lines.append(f"body_source: {df['body_source'].value_counts().to_dict()}")
     levels = df["flag_level"].value_counts()
     lines.append(

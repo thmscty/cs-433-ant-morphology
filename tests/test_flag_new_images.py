@@ -7,13 +7,13 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
+from scripts import plot_flags as pf
 from scripts.flag_new_images import (
     FLAGS,
     body_lengths,
     build_data_references,
     build_model_references,
     check_heatmap,
-    check_position_new,
     check_wl_body,
     check_wl_range,
     combine_new,
@@ -29,7 +29,6 @@ from scripts.flag_new_images import (
     read_meta,
     read_name_list,
     root_path,
-    segment_features,
     strip_ext,
     unflip,
     z_from_stats,
@@ -116,9 +115,6 @@ class ReferenceTests(unittest.TestCase):
                 "image": ["img0.jpg", "img1.jpg"],
                 "genus": ["Aa", "Aa"],
                 "true_wl_px": [100.0, 120.0],
-                "angle_deg": [0.0, 5.0],
-                "mid_x_rel": [0.5, 0.5],
-                "mid_y_rel": [0.4, 0.4],
             }
         )
         body = pd.DataFrame(
@@ -275,36 +271,6 @@ class CheckTests(unittest.TestCase):
         np.testing.assert_allclose(df["z_wl_body"], [0.0, 0.0])
         self.assertEqual(df["check_B_level"].tolist(), ["global", "global"])
 
-    def test_position_genus_else_global(self):
-        rows = []
-        for name, med in [("angle_deg", 0.0), ("mid_x_rel", 0.45), ("mid_y_rel", 0.5)]:
-            rows += [
-                stats(name, "global", None, 100, med, 0.05),
-                stats(name, "genus", "Aa", 10, med, 0.05),
-            ]
-        refs = refs_frame(rows)
-        df = self.frame(
-            image=["a", "b"],
-            genus=["Aa", "Zz"],
-            **{
-                k: v * 2
-                for k, v in dict(
-                    width=[1000.0],
-                    height=[800.0],
-                    pred_x1=[300.0],
-                    pred_y1=[400.0],
-                    pred_x2=[600.0],
-                    pred_y2=[400.0],
-                    pred_wl_px=[300.0],
-                    px_per_mm=[300.0],
-                    n_models=[5],
-                ).items()
-            },
-        )
-        df = check_position_new(df, refs, 3.5, 5, 0.02)
-        self.assertEqual(df["check_C_level"].tolist(), ["genus", "global"])
-        self.assertFalse(df["flag_C_position"].any())
-
     def test_heatmap_check_uses_batch_without_model_reference(self):
         rng = np.random.default_rng(0)
         conf = 0.04 + rng.normal(0, 0.001, 30)
@@ -326,30 +292,17 @@ class CheckTests(unittest.TestCase):
         df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(4))
         df["off_scale"] = [True, True, False, False]
         df.loc[0, "flag_A_wl_range"] = True  # off scale, pixel checks clean
-        df.loc[1, ["flag_A_wl_range", "flag_C_position"]] = True  # pixels wrong too
+        df.loc[1, ["flag_A_wl_range", "flag_E_heatmap"]] = True  # pixels wrong too
         df.loc[2, "flag_B_wl_body"] = True
         df = combine_new(df)
         self.assertEqual(
             df["flag_level"].tolist(), ["scale_error", "high", "review", "ok"]
         )
-        self.assertEqual(df["checks_fired"].tolist(), ["A", "AC", "B", "-"])
-
-    def test_position_outlier_counts_only_with_another_check(self):
-        df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(3))
-        df["off_scale"] = [False, False, True]
-        df["c_position_outlier"] = [True, True, True]
-        df.loc[1, "flag_E_heatmap"] = True
-        df.loc[2, "flag_A_wl_range"] = True
-        df = combine_new(df)
-        # C alone: not counted; with E: C counts; off scale + C: not a
-        # scale_error because the segment itself looks wrong
-        self.assertEqual(df["checks_fired"].tolist(), ["-", "CE", "AC"])
-        self.assertEqual(df["flag_level"].tolist(), ["ok", "high", "high"])
-        self.assertEqual(df["c_alone"].tolist(), [True, False, False])
+        self.assertEqual(df["checks_fired"].tolist(), ["A", "AE", "B", "-"])
 
     def test_wl_body_outlier_blocks_scale_error(self):
-        # B' is pixel-only (WL px / body px): a wrong scale cannot make it
-        # fire, so off scale + B' means the landmarks themselves are wrong
+        # B is pixel-only (WL px / body px): a wrong scale cannot make it
+        # fire, so off scale + B means the landmarks themselves are wrong
         df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(1))
         df["off_scale"] = [True]
         df.loc[0, ["flag_A_wl_range", "flag_B_wl_body"]] = True
@@ -434,9 +387,6 @@ class FlagTableTests(unittest.TestCase):
     def test_end_to_end_records_levels(self):
         rows = [stats("log_wl_mm", "global", None, 100, 0.0, 0.3)]
         for name, med in [
-            ("angle_deg", 0.0),
-            ("mid_x_rel", 0.45),
-            ("mid_y_rel", 0.5),
             ("wl_body_mask", 0.3),
             ("wl_body_bbox", 0.25),
         ]:
@@ -474,8 +424,8 @@ class FlagTableTests(unittest.TestCase):
         row = df.iloc[0]
         self.assertEqual(row["flag_level"], "ok")
         self.assertEqual(
-            [row[f"check_{k}_level"] for k in "ABCDE"],
-            ["global", "global", "global", "model", "model"],
+            [row[f"check_{k}_level"] for k in "ABDE"],
+            ["global", "global", "model", "model"],
         )
 
 
@@ -486,13 +436,102 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(strip_ext("casent0001_p_1"), "casent0001_p_1")
         self.assertEqual(strip_ext("a.jpg.png"), "a.jpg.png")
 
-    def test_point_order_does_not_change_features(self):
-        a = segment_features([10], [20], [110], [120], [200], [400])
-        b = segment_features([110], [120], [10], [20], [200], [400])
-        pd.testing.assert_frame_equal(a, b)
-        self.assertAlmostEqual(a["angle_deg"][0], 45.0)
-        self.assertAlmostEqual(a["mid_x_rel"][0], 0.3)
-        self.assertAlmostEqual(a["mid_y_rel"][0], 0.175)
+
+def notebook_check(
+    name, quantity, value, table, genus, min_n, floor, log, saved_z, fired
+):
+    """check() as defined in notebook 09 before it moved to plot_flags.check_row."""
+    from scripts import flag_new_images as fn
+
+    med, mad, level, n = fn.lookup(table, quantity, genus, min_n)
+    z = fn.z_from_stats(np.log(value) if log else value, med, mad, floor)
+    assert saved_z is None or np.isclose(z, saved_z, equal_nan=True), name
+    return pd.DataFrame(
+        {
+            "value": value,
+            "reference": f"{level} (n = {n})",
+            "median": np.exp(med) if log else med,
+            "MAD": mad,
+            "z": z,
+            "fired": "yes" if fired else "no",
+        },
+        index=[name],
+    )
+
+
+def notebook_genus_table(refs):
+    """The genus table of notebook 09 before it moved to plot_flags."""
+    wide = refs[refs["level"] == "genus"].pivot(
+        index="genus", columns="quantity", values=["n", "median", "mad"]
+    )
+    return pd.DataFrame(
+        {
+            "n (mor_dig)": wide[("n", "log_wl_mm")].astype("Int64"),
+            "median WL (mm)": np.exp(wide[("median", "log_wl_mm")].astype(float)),
+            "MAD (log WL)": wide[("mad", "log_wl_mm")].astype(float),
+            "n (annotated)": wide[("n", "wl_body_mask")].astype("Int64"),
+            "median WL / body": wide[("median", "wl_body_mask")].astype(float),
+        }
+    )
+
+
+class PlotFlagsTableTests(unittest.TestCase):
+    """plot_flags.check_row / genus_reference_table match the notebook 09 code."""
+
+    def setUp(self):
+        rng = np.random.default_rng(0)
+        big = ["Big"] * 30 + ["Small"] * 3 + ["Other"] * 12
+        log_wl = rng.normal(0.0, 0.3, len(big))
+        ratio = rng.normal(0.4, 0.04, len(big))
+        self.refs = pd.DataFrame(
+            group_stats("log_wl_mm", log_wl, big)
+            + group_stats("wl_body_mask", ratio, big)
+        )
+
+    def test_check_row_matches_notebook(self):
+        cases = [
+            # A: log scale, no MAD floor, genus reference
+            ("A WL (mm)", "log_wl_mm", 0.78, "Big", 0.0, True, True),
+            # B: genus too small -> global reference, default floor
+            ("B WL / body", "wl_body_mask", 0.41, "Small", 0.02, False, False),
+            # unknown genus -> global
+            ("B WL / body (no genus)", "wl_body_mask", 0.55, None, 0.02, False, True),
+        ]
+        for name, quantity, value, genus, floor, log, fired in cases:
+            want = notebook_check(
+                name, quantity, value, self.refs, genus, 5, floor, log, None, fired
+            )
+            got = pf.check_row(
+                name,
+                quantity,
+                value,
+                self.refs,
+                genus,
+                min_n=5,
+                floor=floor,
+                log=log,
+                saved_z=want["z"].iloc[0],
+                fired=fired,
+            )
+            pd.testing.assert_frame_equal(got, want)
+        self.assertEqual(
+            pf.check_row(
+                "B", "wl_body_mask", 0.41, self.refs, "Small", min_n=5, floor=0.02
+            )["reference"].iloc[0],
+            "global (n = 45)",
+        )
+
+    def test_check_row_asserts_saved_z(self):
+        with self.assertRaises(AssertionError):
+            pf.check_row(
+                "A", "log_wl_mm", 0.78, self.refs, "Big", min_n=5, floor=0.0, saved_z=99
+            )
+
+    def test_genus_reference_table_matches_notebook(self):
+        got = pf.genus_reference_table(self.refs)
+        pd.testing.assert_frame_equal(got, notebook_genus_table(self.refs))
+        self.assertEqual(sorted(got.index), ["Big", "Other", "Small"])
+        self.assertEqual(int(got.loc["Big", "n (mor_dig)"]), 30)
 
 
 if __name__ == "__main__":
