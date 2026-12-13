@@ -254,3 +254,15 @@ def scale_audit(labels, scales):
             }
         )
     )
+
+
+def review_counts(flagged):
+    """Count each screened photo once, including those with a missing scale."""
+    counts = pd.crosstab(flagged.cohort, flagged.flag_level)
+    counts = counts.reindex(index=flagged.cohort.unique(), columns=LEVELS, fill_value=0)
+    counts.columns = ["No flag", "Review", "High priority", "Scale error"]
+    counts.loc["All photos"] = counts.sum()
+    counts.insert(0, "Photos", counts.sum(axis=1))
+    counts["Flagged"] = counts.Photos - counts["No flag"]
+    counts["Rate"] = counts.Flagged / counts.Photos
+    return counts.rename_axis("Group")

@@ -109,6 +109,18 @@ class FinalResultsTests(unittest.TestCase):
         np.testing.assert_allclose(scores["MAPE (%)"], [5, 10, 50])
         self.assertEqual(scores.at["Automatic scale · paired", "Errors >10%"], 1)
 
+    def test_review_counts_use_group_sizes_and_count_each_photo_once(self):
+        data = pd.DataFrame(
+            {
+                "cohort": ["Test", "Test", "Demo", "Demo", "Demo"],
+                "flag_level": ["review", "ok", "high", "ok", "scale_error"],
+            }
+        )
+        counts = review.review_counts(data)
+        self.assertEqual(counts.at["Test", "Rate"], 0.5)
+        self.assertEqual(counts.at["All photos", "Flagged"], 3)
+        self.assertEqual(counts.at["All photos", "Rate"], 0.6)
+
 
 if __name__ == "__main__":
     unittest.main()
