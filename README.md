@@ -388,27 +388,75 @@ converted to millimetres using its original dimensions and manual scale.
 (`original_500 = True`) plus 304 new specimens, with a few earlier clicks revised.
 All final runs use it with the same seed-42 70/15/15 split (563 / 121 / 120).
 
-`notebooks/10_final_results.ipynb` reads only files produced by one queue. Run it
-first (several hours on a laptop; it skips recipes whose `saved/final804_*/TRAINED`
-marker exists):
+[`10_final_results.ipynb`](notebooks/10_final_results.ipynb) includes the
+figures, tables and interpretation needed to read the report on its own.
+No earlier notebook needs to run. To recompute the results, keep the project
+modules, original photos, masks, data tables and historical exports described
+below. If the final predictions, logs or checkpoints are missing, rebuild them
+with the queue below. Training takes several hours on a laptop. The queue
+skips training for recipes with a `saved/final804_*/TRAINED` marker.
 
 ```bash
 pip install -r requirements.txt -r requirements-scale.txt   # the notebook imports OpenCV
 bash scripts/queues/final804.sh
 ```
 
-The queue trains the seven CNN recipes without the test split (`'~datasets.test'`),
+The queue trains nine CNN recipes without the test split (`'~datasets.test'`),
 exports their validation predictions to `data/saved/final804_<recipe>/`, fits the
 mean-landmark baseline (`data/saved/final804_mean/`) and times each checkpoint on
 the CPU (`data/saved/final804_cpu_ms.csv`, with the machine's name). Then use
-Restart & Run All on the notebook. It predicts the test split directly with the
-selected and the linear models.
+Restart & Run All once the selected grid checkpoint described below is also
+available. Section 5 reproduces the original test comparison with the linear
+and augmented heatmap models.
 
-Section 5's "historical evidence" cell also reads the older exports listed in
-`legacy_exports` (`data/saved/comparison_*`, `mean_landmarks`, `wl_weight_005`,
+Section 4 compares two runs of [EB-Net (Le et al., 2020)](https://hal.inrae.fr/hal-03319822)
+on the same validation photographs. The [original network](https://github.com/linhlevandlu/CNN_Beetles_Landmarks/blob/master/cnnmodel.py)
+uses grayscale images of height 192 and width 256 (`final804_ebnet_full`).
+`final804_ebnet` halves both dimensions to reduce the size of the first dense layer.
+Both runs start from random weights and regress the two Weber endpoints.
+The queue uses `ant_landmarks_ebnet` for training and `inference_ant_ebnet` for
+prediction. The smaller run overrides `model.input_size=[96,128]` for both steps.
+EB-Net saves inference weights in `model_best.pth` without optimizer buffers.
+
+### Validation grid for ResNet-34 heatmaps with geometry
+
+Section 5 of the results notebook reads the 18 scores in
+[`data/heatmap_grid.csv`](data/heatmap_grid.csv). To reproduce the search,
+run these commands from the project root with the environment activated.
+
+```bash
+bash scripts/queues/heatmap_grid.sh
+python -m scripts.results.tuning
+```
+
+The queue varies the initial AdamW learning rate (0.0001, 0.0003, 0.001),
+Gaussian target width (1, 2, 3 heatmap cells) and weight decay (0.00001,
+0.0001). It reuses `final804_heatmap_augmented` at its original settings and
+skips completed runs. Each new run trains from ImageNet initialization with
+the same seed, 563 training photos and 121 validation photos. The scoring
+script checks that the remaining settings match and recomputes metrics from
+the exported validation predictions. The search took place after the original
+test comparison.
+
+Sections 6–9 use the checkpoint with the lowest per-image validation MAE.
+For the archived grid this is `grid804_lr0.0003_s1_wd0.0001`, epoch 29
+(σ = 1 cell). Re-execution needs its validation predictions under
+`data/saved/` and its config and weights under `saved/`. The notebook
+recalibrates the heatmap checks on 64 separate photos and flags 121 validation,
+120 test and 35 unannotated demo photos. The final test audit reuses a
+previously examined split and cannot independently confirm the tuning gain.
+
+### Results helpers and data
+
+The notebook uses [analysis.py](scripts/results/analysis.py) for scores and
+paired comparisons, [plots.py](scripts/results/plots.py) for figures and
+[review.py](scripts/results/review.py) for scale calibration and flagging.
+Section 5 also reads the older exports listed in `historical_scores()`
+(`data/saved/comparison_*`, `mean_landmarks`, `wl_weight_005`,
 `baseline_review`), which come from the original 500-annotation runs above.
 
-The automatic scales come from `data/scale_auto.csv` (notebook 02). After a change
+The supplied `data/scale_auto.csv` contains the automatic scales and archived
+OCR readings used in the report. After a change
 to the legend parser in `src/utils/scale_detection.py`, refresh the export from its
 cached OCR text without rerunning OCR:
 
