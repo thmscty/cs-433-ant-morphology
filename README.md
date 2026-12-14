@@ -88,7 +88,7 @@ This saves `data/saved/final_measurements/{val,test}/predictions.csv`. The colum
 
 For live extraction, request the original Colab run `saved/scale_yolov8n/` from the team, including `weights/best.pt` for detection, `results.csv` for the curves in 02 and `args.yaml` for the training settings. PaddleOCR needs English detection and recognition models for ONNX Runtime. First use may download them. We could replay the stored readings locally but lacked the detector run and original OCR assets for fresh extraction.
 
-Notebook 02 displays `data/saved/scale_yolo/legend_geometry_train.csv` if supplied for the same training images. This optional file was unavailable locally. To rebuild it with the live dependencies, set both `RUN_LIVE` and `RUN_LEGEND_ANALYSIS` to `True`.
+Notebook 02 displays `data/saved/scale_yolo/legend_geometry_train.csv` if supplied for the same training images. The file for the current training split is included. To rebuild it with the live dependencies, set both `RUN_LIVE` and `RUN_LEGEND_ANALYSIS` to `True`.
 
 ```bash
 python -m pip install -r requirements-scale.txt
