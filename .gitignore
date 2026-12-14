@@ -11,19 +11,11 @@ venv/
 .worktrees/
 
 # Keep raw lab files, checkpoints and generated results local.
-data/*
 !data/images/
 data/images/*
 !data/images/.gitkeep
-!data/heatmap_grid.csv
-!data/WL_comparison_errors_150.csv
-!data/WL_digitalized_new.csv
-!data/mor_dig.csv
-!data/scale_auto.csv
-!data/scale_auto_old.csv
 outputs/*
 !outputs/.gitkeep
-saved/
 wandb/
 *.log
 *.pt

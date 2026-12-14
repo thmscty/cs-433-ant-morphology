@@ -1,0 +1,309 @@
+diff --git a/README.md b/README.md
+index d0d1716..66a277a 100644
+--- a/README.md
++++ b/README.md
+@@ -85,3 +85,82 @@ python inference.py -cn=inference_ant                # val/test predictions -> d
+ Y axis (origin bottom-left in R), orders points left-to-right, drops 3 broken annotations
+ (WL < 50 px) and makes a fixed 70/15/15 split (348/75/74 images). Metrics are in mm using the
+ manually digitalized scale bar: `WL_MAE_mm`, `WL_MAPE`, `landmark_err_px`.
++
++### Deeper landmark head and geometric augmentation
++
++The new opt-in experiment keeps the pretrained ResNet34 backbone and adds a
++256 → 128 → 4 regression head with LayerNorm, GELU and dropout (0.3).
++Training uses the existing color jitter plus horizontal flips (probability 0.5)
++and translations up to 5% of the input dimensions. Images and landmarks move
++together; flipped points are reordered left-to-right. Translations that would
++remove a landmark are rejected. These transforms preserve physical length,
++so the existing pixel/mm metrics remain valid even for non-square originals.
++Validation and test images receive only the existing resize and normalization.
++
++```bash
++# Combined experiment
++python train.py -cn=ant_landmarks_augmented
++# Deeper head alone (existing color jitter remains)
++python train.py -cn=ant_landmarks_augmented datasets.train.joint_transform=null writer.run_name=landmarks_mlp
++# Geometric augmentation alone
++python train.py -cn=ant_landmarks_augmented model=landmark_resnet writer.run_name=landmarks_geometry
++# Original baseline
++python train.py -cn=ant_landmarks
++# Evaluate the combined experiment
++python inference.py -cn=inference_ant_augmented
++```
++
++Compare validation `WL_MAE_mm`, `WL_MAPE` and `landmark_err_px` across these runs
++using the same split and training seed; reserve test results for the final
++choice. Increased capacity is an experiment, not a guarantee of better accuracy.
++The baseline config and its checkpoint format are unchanged. For ablation
++inference, set the matching `model`, checkpoint path and output `save_path`.
++
++Run the focused regression tests with:
++
++```bash
++python -m unittest discover -s tests -v
++```
++
++### Alternative backbone notebook
++
++Open `notebooks/04_efficientnet_comparison.ipynb` for an EfficientNet-B0 experiment
++and a paired validation comparison against ResNet34. Training and inference are
++explicit toggles; the default notebook only checks the architecture and reads
++available results. The experiment changes only the backbone, retaining the
++baseline linear head, 384-pixel input, color jitter and training configuration.
++
++```bash
++python train.py -cn=ant_landmarks_efficientnet
++python inference.py -cn=inference_ant_efficientnet
++```
++
++### Automatic image scales in baseline inference
++
++Run the **root** `02_extract_scale.ipynb` (the notebook under `notebooks/` is an
++early stub) to create `data/scale_auto.csv`. Its optional dependencies are in
++`requirements-scale.txt`; install them after `requirements.txt`. Extraction runs
++on original-resolution images and caches OCR results. It is not repeated during
++training or inference.
++
++Baseline and alternative landmark inference now read this export when present.
++Existing `pred_wl_mm` and ground truth keep the manual scale, while additional
++`auto_px_per_mm`, `auto_scale_status`, `pred_wl_mm_auto` and `abs_err_mm_auto`
++columns report the combined landmark + scale-extraction pipeline. Missing,
++flagged, non-finite and non-positive scales do not produce automatic mm values;
++there is no manual fallback. A missing CSV produces an explicit notice and
++unavailable automatic results. Set `inferencer.auto_scale_path=null` to disable
++this additional evaluation, or set another CSV path to use a different export.
++
++The inference summary includes automatic-scale coverage, accepted/evaluated
++counts, MAE/MAPE, and manual-scale errors on the same evaluated subset. Section 6
++of `notebooks/03_review_predictions.ipynb` also applies the export to existing
++baseline predictions without retraining.
++
++Using extracted scales for final pixel-to-mm conversion makes sense. Replacing
++manual training targets with OCR-derived scales would introduce measurement
++errors. Keep manual references for training and evaluate the automatic pipeline
++separately. Current detector rules were tuned on all annotated images, including
++the later validation/test split: its scores are exploratory until rules are
++frozen using training data only. Accepted OCR can still have an incorrect bar
++length, so report coverage and inspect large errors.
+diff --git a/notebooks/03_review_predictions.ipynb b/notebooks/03_review_predictions.ipynb
+index ce61a6e..37a41fe 100644
+--- a/notebooks/03_review_predictions.ipynb
++++ b/notebooks/03_review_predictions.ipynb
+@@ -7,8 +7,8 @@
+    "source": [
+     "# Review predictions\n",
+     "\n",
+-    "Run from top to bottom: export predictions → check errors → look at images → compare models.\n",
+-    "Only validation is used. No training starts here. Measurements still use the manual scale bar."
++    "Run from top to bottom: export predictions \u2192 check errors \u2192 look at images \u2192 compare models.\n",
++    "Only validation is used. No training starts here. The primary metrics use manual scales; the final section evaluates automatic scales separately."
+    ]
+   },
+   {
+@@ -932,6 +932,42 @@
+    "source": [
+     "Use validation to choose improvements, then repeat promising runs with other training seeds. Keep the test set for the final evaluation; earlier test results have already been viewed."
+    ]
++  },
++  {
++   "cell_type": "markdown",
++   "metadata": {},
++   "source": [
++    "## 6. Baseline with automatically extracted scales\n",
++    "\n",
++    "Run the root [02_extract_scale.ipynb](../02_extract_scale.ipynb) to generate `data/scale_auto.csv` from the original images. This evaluates the same baseline predictions with detected pixels/mm; no retraining or repeated OCR is needed. The inference script now adds these columns automatically when the CSV exists, but this cell also works on older prediction exports.\n",
++    "\n",
++    "Keep the manual ground truth and original metrics. Automatic results are missing for failed/flagged extraction, never silently replaced with manual scales. Compare automatic and manual-scale errors on the **same accepted images**, and report coverage. Detector rules were tuned using all annotated images: these are exploratory end-to-end results, not an unbiased held-out evaluation."
++   ],
++   "id": "review-19"
++  },
++  {
++   "cell_type": "code",
++   "metadata": {},
++   "execution_count": null,
++   "outputs": [],
++   "source": [
++    "if str(ROOT) not in sys.path:\n",
++    "    sys.path.insert(0, str(ROOT))\n",
++    "from src.utils.auto_scale import add_auto_scale, auto_scale_metrics, load_scale_table\n",
++    "\n",
++    "scale_path = ROOT / \"data/scale_auto.csv\"\n",
++    "if scale_path.exists():\n",
++    "    baseline_auto = add_auto_scale(predictions, load_scale_table(scale_path))\n",
++    "    display(pd.Series(auto_scale_metrics(baseline_auto)).to_frame(\"Baseline with automatic scale\"))\n",
++    "    display(baseline_auto.auto_scale_status.value_counts().to_frame(\"images\"))\n",
++    "    display(baseline_auto.nlargest(10, \"abs_err_mm_auto\")[[\n",
++    "        \"image\", \"true_wl_mm\", \"pred_wl_mm\", \"pred_wl_mm_auto\", \"abs_err_mm_auto\"]])\n",
++    "    OUTPUT.mkdir(parents=True, exist_ok=True)\n",
++    "    baseline_auto.to_csv(OUTPUT / \"baseline_auto_scale.csv\", index=False)\n",
++    "else:\n",
++    "    print(\"Generate data/scale_auto.csv with the root 02_extract_scale.ipynb first.\")"
++   ],
++   "id": "review-20"
+   }
+  ],
+  "metadata": {
+diff --git a/src/configs/inference_ant.yaml b/src/configs/inference_ant.yaml
+index 6940951..cae841e 100644
+--- a/src/configs/inference_ant.yaml
++++ b/src/configs/inference_ant.yaml
+@@ -11,6 +11,7 @@ img_size: 384 # must match training
+ model:
+   pretrained: False # weights come from the checkpoint
+ inferencer:
++  auto_scale_path: data/scale_auto.csv # optional export from root 02_extract_scale.ipynb
+   device_tensors: ["image", "landmarks", "orig_size", "px_per_mm", "wl_mm"]
+   device: auto
+   save_path: "ant_landmarks" # predictions go to data/saved/ant_landmarks/<part>/
+diff --git a/src/datasets/ant_landmarks.py b/src/datasets/ant_landmarks.py
+index 92765c3..b3a9b09 100644
+--- a/src/datasets/ant_landmarks.py
++++ b/src/datasets/ant_landmarks.py
+@@ -50,6 +50,7 @@ class AntLandmarkDataset(BaseDataset):
+         split=(0.7, 0.15, 0.15),
+         split_seed=42,
+         min_wl_px=50.0,
++        joint_transform=None,
+         *args,
+         **kwargs,
+     ):
+@@ -71,6 +72,7 @@ class AntLandmarkDataset(BaseDataset):
+         assert abs(sum(split) - 1) < 1e-6, "split fractions must sum to 1"
+ 
+         self.part = part
++        self.joint_transform = joint_transform if part == "train" else None
+         self.img_size = int(img_size)
+         self.images_dir = ROOT_PATH / images_dir
+ 
+@@ -163,4 +165,6 @@ class AntLandmarkDataset(BaseDataset):
+             "wl_mm": torch.tensor(record["wl_mm"], dtype=torch.float32),
+             "image_name": record["image_name"],
+         }
++        if self.joint_transform is not None:
++            instance_data = self.joint_transform(instance_data)
+         return self.preprocess_data(instance_data)
+diff --git a/src/model/landmark_net.py b/src/model/landmark_net.py
+index 2082115..1d25e87 100644
+--- a/src/model/landmark_net.py
++++ b/src/model/landmark_net.py
+@@ -5,33 +5,56 @@ from torch import nn
+ 
+ class LandmarkNet(nn.Module):
+     """
+-    Pretrained CNN backbone + linear head regressing the two WL landmarks.
++    Pretrained CNN backbone + regression head for the two WL landmarks.
+ 
+     Output coordinates are normalized to [0, 1] (sigmoid), in the same
+     convention as AntLandmarkDataset: [x1, y1, x2, y2].
+     """
+ 
+     def __init__(
+-        self, backbone="resnet34", pretrained=True, n_landmarks=2, dropout=0.2
++        self,
++        backbone="resnet34",
++        pretrained=True,
++        n_landmarks=2,
++        dropout=0.2,
++        hidden_dims=None,
+     ):
+         """
+         Args:
+-            backbone (str): any torchvision classification model with an
+-                `fc` head (resnet18/34/50, ...).
++            backbone (str): torchvision ResNet variant or efficientnet_b0.
+             pretrained (bool): load ImageNet weights (downloaded once).
+             n_landmarks (int): number of (x, y) points to predict.
+             dropout (float): dropout before the regression head.
++            hidden_dims: optional hidden layer widths; None keeps the legacy head.
+         """
+         super().__init__()
+         weights = "DEFAULT" if pretrained else None
+         net = getattr(torchvision.models, backbone)(weights=weights)
+-        in_features = net.fc.in_features
+-        net.fc = nn.Identity()
++        if backbone == "efficientnet_b0":
++            in_features = net.classifier[-1].in_features
++            net.classifier = nn.Identity()
++        elif hasattr(net, "fc") and isinstance(net.fc, nn.Linear):
++            in_features = net.fc.in_features
++            net.fc = nn.Identity()
++        else:
++            raise ValueError("Use a ResNet backbone or efficientnet_b0")
+ 
+         self.backbone = net
+-        self.head = nn.Sequential(
+-            nn.Dropout(dropout), nn.Linear(in_features, 2 * n_landmarks)
+-        )
++        layers = [nn.Dropout(dropout)]
++        for width in hidden_dims or []:
++            if not isinstance(width, int) or width <= 0:
++                raise ValueError("hidden_dims must contain positive integers")
++            layers.extend(
++                [
++                    nn.Linear(in_features, width),
++                    nn.LayerNorm(width),
++                    nn.GELU(),
++                    nn.Dropout(dropout),
++                ]
++            )
++            in_features = width
++        layers.append(nn.Linear(in_features, 2 * n_landmarks))
++        self.head = nn.Sequential(*layers)
+ 
+     def forward(self, image, **batch):
+         """
+diff --git a/src/trainer/inferencer.py b/src/trainer/inferencer.py
+index fa8de47..869058b 100644
+--- a/src/trainer/inferencer.py
++++ b/src/trainer/inferencer.py
+@@ -5,6 +5,8 @@ from tqdm.auto import tqdm
+ from src.metrics.tracker import MetricTracker
+ from src.metrics.wl_metrics import landmarks_to_px, predicted_wl_mm
+ from src.trainer.base_trainer import BaseTrainer
++from src.utils.auto_scale import add_auto_scale, auto_scale_metrics, load_scale_table
++from src.utils.io_utils import ROOT_PATH
+ 
+ 
+ class Inferencer(BaseTrainer):
+@@ -67,6 +69,17 @@ class Inferencer(BaseTrainer):
+         # path definition
+ 
+         self.save_path = save_path
++        self.auto_scales = None
++        self.auto_scale_enabled = config.inferencer.get("auto_scale_path") is not None
++        if self.auto_scale_enabled:
++            scale_path = ROOT_PATH / config.inferencer.auto_scale_path
++            self.auto_scales = load_scale_table(scale_path)
++            if self.auto_scales is None:
++                print(
++                    "Automatic scales unavailable: export missing or unfinished. "
++                    "Finish the root 02_extract_scale.ipynb export section. "
++                    "Manual-scale predictions remain available."
++                )
+ 
+         # define metrics
+         self.metrics = metrics
+@@ -192,12 +205,18 @@ class Inferencer(BaseTrainer):
+                     metrics=self.evaluation_metrics,
+                 )
+ 
+-        if self._prediction_rows and self.save_path is not None:
+-            out = self.save_path / part / "predictions.csv"
+-            pd.DataFrame(self._prediction_rows).to_csv(out, index=False)
+-            print(f"Saved {len(self._prediction_rows)} predictions to {out}")
++        logs = self.evaluation_metrics.result()
++        if self._prediction_rows:
++            predictions = pd.DataFrame(self._prediction_rows)
++            if self.auto_scale_enabled:
++                predictions = add_auto_scale(predictions, self.auto_scales)
++                logs.update(auto_scale_metrics(predictions))
++            if self.save_path is not None:
++                out = self.save_path / part / "predictions.csv"
++                predictions.to_csv(out, index=False)
++                print(f"Saved {len(predictions)} predictions to {out}")
+ 
+-        return self.evaluation_metrics.result()
++        return logs
+ 
+     def _collect_landmark_predictions(self, batch):
+         """

@@ -1,0 +1,10 @@
+run,cpu_ms_per_image,machine
+final804_linear,93.94780200000008,"Apple M2, Darwin, torch 2.8.0"
+final804_wl005,106.6556406250001,"Apple M2, Darwin, torch 2.8.0"
+final804_augmented,87.48836449999997,"Apple M2, Darwin, torch 2.8.0"
+final804_efficientnet,94.45973437499956,"Apple M2, Darwin, torch 2.8.0"
+final804_efficientnet_augmented,88.1609948750004,"Apple M2, Darwin, torch 2.8.0"
+final804_heatmap,86.38808325000014,"Apple M2, Darwin, torch 2.8.0"
+final804_heatmap_augmented,86.60800524999956,"Apple M2, Darwin, torch 2.8.0"
+final804_ebnet_full,8.643005249999725,"Apple M2, Darwin, torch 2.8.0"
+final804_ebnet,2.389328125000034,"Apple M2, Darwin, torch 2.8.0"
