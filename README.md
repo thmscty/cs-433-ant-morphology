@@ -18,7 +18,7 @@ Weber’s length (WL) spans the mesosoma from the anterior pronotum to the poste
 
 Of 120 photos, 3 lacked an accepted scale and 11 triggered quality control (QC). There was no overlap or additional missing check, leaving **14 for inspection and 106 automatic measurements (88.3%)**. The 95% bootstrap interval for MAE among passes was 0.0276–0.0403 mm. QC caught one of two calibrated errors above 10%. A short bar estimate escaped review even though it produced a 12.2% WL error.
 
-The previous calibration gave 95 passes with 0.0312 mm MAE. On the 95 photos passing both pipelines, MAE rose to 0.0325 mm. The main gain was coverage. These estimates apply to this sample of standardized AntWeb views with masks. The error cutoffs have no agreed biological tolerance attached.
+The previous calibration gave 95 passes with 0.0312 mm MAE. On the 95 photos passing both pipelines, MAE rose to 0.0325 mm. The main gain was coverage. We used aligned masks, known genera and frozen statistics for the selected checkpoint. With genus withheld, pooled references gave 110 passes (0.0362 mm MAE) but missed both errors above 10% (notebook 09). The error cutoffs have no agreed biological tolerance attached.
 
 ## Experiments and files
 
@@ -33,7 +33,7 @@ The previous calibration gave 95 passes with 0.0312 mm MAE. On the 95 photos pas
 
 `src/` contains datasets, transforms, models, losses, training, metrics and Hydra recipes. `scripts/results/` supports the final analysis. `scripts/` also contains inference, QC and historical cross-validation tools. `tests/` holds the regression tests. Earlier exploratory notebooks 03–05, the EasyOCR notebooks and the incomplete root scale file remain in Git at `bd1b7fc`. [Data history](DATA_CHANGES.md) records corrections to the annotations and earlier calibration.
 
-The first release gave 497 usable photos (348/75/74) after excluding three segments shorter than 50 px. Six original photos were redigitized, including those three. The expanded release adds 304 photos. Keep the CSV order intact for the seed-42 split of 563/121/120. Each refit has disjoint splits, but 64 expanded test photos appeared in the original experiments. We compared the initial heatmap with the linear model on test before running the validation grid. The results cannot establish performance on a new collection.
+The first release gave 497 usable photos (348/75/74) after excluding three segments shorter than 50 px. Six original photos were redigitized, including those three. The expanded release adds 304 photos. The seed-42 split of 563/121/120 requires the original order of all 804 image IDs and all corresponding photographs. The expanded loader stops if any are missing. Each refit has disjoint splits, but 64 expanded test photos appeared in the original experiments. We compared the initial heatmap with the linear model on test before running the validation grid. The results cannot establish performance on a new collection.
 
 Validation selected an ImageNet ResNet-34 with geometry augmentation, 384 × 384 RGB input and two 96 × 96 heatmaps. The winning run used Gaussian σ = 1 cell, AdamW at 0.0003 with weight decay 0.0001, batch size 8, 70 updates per epoch and seed 1. Epoch 29 gave 0.0287 mm validation MAE. The trainer selected checkpoints by equally weighting batches, including the final one-photo batch. We kept those checkpoints and weighted photos equally in the comparisons. The earlier σ = 2 model had nearly identical test MAE. The stored Apple M2 timing of 86.61 ms/image is for that earlier model’s forward pass only.
 
@@ -53,10 +53,10 @@ The scale check works with the tracked CSVs alone. It replays all 3,542 stored w
 
 ### Local inputs
 
-Request the image collection from the lab and the run folders from the project team through the agreed data-sharing channel. Keep the original filenames. Only load trusted team checkpoints, since the experiment loaders read complete PyTorch checkpoint objects. There is no public bundle of images or weights in this repository.
+The executed notebooks can be read directly. For a rerun, request the photographs and masks from the lab and the original annotations, run folders and exports from the project team. The team must arrange assessor access separately. Preserve filenames and modification times when copying the runs and exports. Only load trusted team checkpoints, since the experiment loaders read complete PyTorch checkpoint objects. There is no public bundle of images or weights in this repository.
 
 - **Tracked data.** `data/mor_dig.csv` is the catalogue. `WL_digitalized_new.csv` contains the ordered digitizations and `original_500` membership. `WL_comparison_errors_150.csv` records repeat measurements. `scale_auto.csv` is the current export from `bd1b7fc`, `scale_auto_old.csv` the previous reference and `heatmap_grid.csv` the 18-run summary. All are under `data/`.
-- **Images.** Put 3,542 JPG files under `data/images/original/` and same-stem PNG masks under `data/images/mask/`. Notebook 01 also displays optional overlays in `visualize/` or `vizualize/`. `digitalize.R` records the original click protocol. Preserve the lab files locally.
+- **Images.** Put 3,542 JPG files under `data/images/original/` and same-stem single-channel PNG masks under `data/images/mask/`. Use the original pixel dimensions and alignment, with zero for background and positive labels for the ant. Notebook 01 also displays optional overlays in `visualize/` or `vizualize/`. `digitalize.R` records the original click protocol. Preserve the lab files locally.
 - **Validation exports.** For every export below, place `predictions.csv` at `data/saved/<export>/val/predictions.csv`. Notebook 10 also reads `data/saved/final804_cpu_ms.csv`.
 - **Training runs.** A run directory is `saved/<run>/`. The selected run is `grid804_lr0.0003_s1_wd0.0001`. Its `config.yaml` and `model_best.pth` suffice for landmark inference with the images and annotations.
 
@@ -65,9 +65,9 @@ Request the image collection from the lab and the run folders from the project t
 | 06 and 07 | `mean_landmarks`, `comparison_baseline40`, `comparison_augmented`, `comparison_heatmap`, `comparison_heatmap_augmented`, `comparison_efficientnet`, `comparison_efficientnet_augmented` | Original `data/WL_digitalized.csv` and `info.log` for `baseline_40epochs`, `landmarks_mlp_augmented`, `landmarks_resnet34_heatmap`, `landmarks_resnet34_heatmap_augmented`, `landmarks_efficientnet_b0`, `landmarks_efficientnet_b0_augmented` |
 | 09 | `final804_heatmap_augmented` | Selected run config and weights |
 | 10, historical table | The seven original exports above plus `baseline_review` and `wl_weight_005` | Original fold summaries are quoted from the archive |
-| 10, expanded study | `final804_mean`, all nine runs below and the selected run | Nine configs and logs, CPU timing CSV, configs and weights for the selected run, `final804_linear` and `final804_heatmap_augmented` |
+| 10, expanded study | `final804_mean`, all nine runs below and the selected run | Nine `config.yaml` and `info.log` files, CPU timing CSV, configs and weights for the selected run, `final804_linear` and `final804_heatmap_augmented` |
 
-The nine run names use the prefix `final804_` followed by `linear`, `wl005`, `augmented`, `heatmap`, `heatmap_augmented`, `efficientnet`, `efficientnet_augmented`, `ebnet_full` or `ebnet`. The historical fold checks additionally require `saved/cv_resnet34_s1_f0` through `f4` and `outputs/analysis/cv_resnet34_oof/val_errors.csv`.
+The nine run names use the prefix `final804_` followed by `linear`, `wl005`, `augmented`, `heatmap`, `heatmap_augmented`, `efficientnet`, `efficientnet_augmented`, `ebnet_full` or `ebnet`. The historical fold tests also need `config.yaml` and `info.log` in `saved/cv_resnet34_s1_f0` through `f4` and `outputs/analysis/cv_resnet34_oof/val_errors.csv`. These files and the fold weights were unavailable for the final replay.
 
 ### Regenerate measurements and review decisions
 
@@ -86,7 +86,9 @@ This saves `data/saved/final_measurements/{val,test}/predictions.csv`. The colum
 
 ### Fresh scales and new photographs
 
-Live extraction needs the trained `saved/scale_yolov8n/weights/best.pt`, the optional packages and the PaddleOCR English models for ONNX Runtime. First use may download OCR weights. These weights are separate from the landmark model. For the detector curves and legend study in 02, supply `saved/scale_yolov8n/results.csv` and `data/saved/scale_yolo/legend_geometry_train.csv` respectively. The latter can be rebuilt with `RUN_LEGEND_ANALYSIS`.
+For live extraction, request the original Colab run `saved/scale_yolov8n/` from the team, including `weights/best.pt` for detection, `results.csv` for the curves in 02 and `args.yaml` for the training settings. PaddleOCR needs English detection and recognition models for ONNX Runtime. First use may download them. We could replay the stored readings locally but lacked the detector run and original OCR assets for fresh extraction.
+
+Notebook 02 displays `data/saved/scale_yolo/legend_geometry_train.csv` if supplied for the same training images. This optional file was unavailable locally. To rebuild it with the live dependencies, set both `RUN_LIVE` and `RUN_LEGEND_ANALYSIS` to `True`.
 
 ```bash
 python -m pip install -r requirements-scale.txt
@@ -95,7 +97,7 @@ python scripts/extract_scale.py path/to/photos --out-dir outputs/new_scales
 
 The same functions in [scale_yolo.py](src/utils/scale_yolo.py) power notebook 02. Set `RUN_LIVE=True` for validation, then enable `RUN_TEST` or `RUN_EXPORT` for fresh test or catalogue readings. Leave `RUN_TRAINING=False`. The command writes a resumable raw CSV and `calibration.csv` in the chosen directory. Use a new directory when replacing OCR weights. For the catalogue, run on `data/images/original`, verify the candidate with `python scripts/finalize_scale.py --scales outputs/new_scales/calibration.csv` and review differences before replacing the team export and rerunning 09 and 10.
 
-After running 10, use its frozen references for a new batch with same-stem PNG masks. Add a `genus` or `species` column to the calibration CSV if known. Only images listed in the CSV are processed. Use unique stems.
+After running 10, keep `outputs/final/references.csv`, `model_grid804_lr0.0003_s1_wd0.0001.csv` and its `_images.csv` list together. The command requires the frozen statistics for the named run. It never estimates them from the new batch. Supply aligned masks as above. Add a `genus` or `species` column to the calibration CSV if known. Only images listed in the CSV are processed. Use unique stems.
 
 ```bash
 python scripts/flag_new_images.py flag --runs grid804_lr0.0003_s1_wd0.0001 \
@@ -104,7 +106,7 @@ python scripts/flag_new_images.py flag --runs grid804_lr0.0003_s1_wd0.0001 \
   --device cpu --out-name new_batch
 ```
 
-[flag_new_images.py](scripts/flag_new_images.py) checks log WL (A), WL relative to body extent (B), and heatmap peaks and flip agreement (E). Small or unknown genera use pooled references. Fold spread (D) requires an ensemble. The team removed the angle and position check (C). The final references use training masks and 64 separate unannotated images for model scores. Missing masks leave B unavailable with these references. The script also supports separate foreground-box references via `build-references` for other applications. Those estimates were outside this evaluation.
+[flag_new_images.py](scripts/flag_new_images.py) checks log WL (A), WL relative to body extent (B), and heatmap peaks and flip agreement (E). Small or unknown genera use pooled references. Fold spread (D) requires an ensemble. The team removed the angle and position check (C). The final references use training masks and 64 separate unannotated images for model scores. Missing masks leave B unavailable with these references. A mask with the wrong dimensions or channels stops processing. The script also supports separate foreground-box references via `build-references` for other applications. Those estimates were outside this evaluation.
 
 Read `outputs/analysis/new_batch/flags.csv`. Use `needs_review` to route missing scales, alarms and incomplete scores to a person. Check the printed bar, endpoints and mask before accepting those lengths. An `ok` alarm level alone does not imply a complete measurement.
 
@@ -112,7 +114,9 @@ Read `outputs/analysis/new_batch/flags.csv`. Use `needs_review` to route missing
 
 Existing results can be evaluated without training. For a separate repeat, `python train.py` uses the selected recipe on expanded train and validation only. Choose an unused `writer.run_name`. ImageNet initialization may require a download. Inspect the effective defaults with `python train.py --cfg job --resolve` or `python inference.py --cfg job --resolve`.
 
-The original recipes remain under `src/configs/`. In a separate experiment directory, `bash scripts/queues/final804.sh` fits the initial models, exports validation predictions and benchmarks them. `bash scripts/queues/heatmap_grid.sh` adds 17 trials. With all logs, configs, `TRAINED` markers and validation exports present, `python -m scripts.results.tuning` rebuilds `data/heatmap_grid.csv`. These queues can reuse or write run artifacts. The `cv_*` queues, `predict_oof.py`, `validate_flag_new_images.py` and the standalone `evaluate_test.py` command belong to the earlier split.
+The original recipes remain under `src/configs/`. In a separate experiment directory, `bash scripts/queues/final804.sh` fits the initial models, exports validation predictions and benchmarks them. `bash scripts/queues/heatmap_grid.sh` adds 17 trials. With all logs, configs, `TRAINED` markers and validation exports present, `python -m scripts.results.tuning` rebuilds `data/heatmap_grid.csv`. These queues can reuse or write run artifacts. The grid queue refreshes validation predictions after training. A pending export or a checkpoint newer than its predictions blocks scoring.
+
+The `cv_*` queues, `predict_oof.py` and `validate_flag_new_images.py` cover the earlier split. Each fold was excluded from weight updates but used for early stopping and checkpoint selection, so the out-of-fold scores are development estimates. `evaluate_test.py` reconstructs the fixed split from each run and protects existing outputs against accidental replacement.
 
 ## Methods
 

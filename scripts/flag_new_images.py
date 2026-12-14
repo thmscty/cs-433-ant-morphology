@@ -17,7 +17,7 @@ Two subcommands:
         --csv path/to/meta.csv --out-name new_batch
 
 Checks (each records the reference level it used: genus / global / none, or
-model / batch / none for D and E):
+model / none for D and E):
 
 A  WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
    genus (global if the genus is unknown or too small). Needs a scale.
@@ -31,8 +31,7 @@ B  WL / body length: pred WL px / body length px against true WL px / body
    antennae and the mount. Works without a scale.
 D  Fold spread: mean distance of the fold endpoints to the median endpoint,
    divided by the image diagonal, against the spread of the same models on
-   unannotated reference images (`model` level); against the current batch
-   if no model reference exists and the batch has >= --min-batch images.
+   unannotated reference images (`model` level).
 E  Heatmap models only: peak confidence (softmax probability of each
    heatmap's peak, minimum of the two endpoints) too LOW, or flip
    inconsistency (distance between the prediction and the prediction on the
@@ -121,11 +120,16 @@ def principal_extent(mask, max_points=20000, seed=0):
     return float(proj.max() - proj.min())
 
 
-def mask_body_length(mask_path):
+def mask_body_length(mask_path, image_path):
     """Body length (px) from a label mask: every label > 0 is the ant."""
     from PIL import Image
 
-    with Image.open(mask_path) as img:
+    with Image.open(image_path) as photo, Image.open(mask_path) as img:
+        if img.format != "PNG" or len(img.getbands()) != 1 or img.size != photo.size:
+            raise ValueError(
+                f"{mask_path}: expected a single-channel PNG at original size "
+                f"{photo.size} for {image_path}, got {img.mode} {img.size}"
+            )
         return principal_extent(np.asarray(img) > 0)
 
 
@@ -216,7 +220,10 @@ def body_lengths(names, images_dir, masks_dir=None, use_masks=True, mask_only=Fa
         mask_path = Path(masks_dir) / f"{image_key(name)}.png" if masks_dir else None
         length, source = np.nan, "none"
         if use_masks and mask_path is not None and mask_path.exists():
-            length, source = mask_body_length(mask_path), "mask"
+            length, source = (
+                mask_body_length(mask_path, Path(images_dir) / name),
+                "mask",
+            )
         if not np.isfinite(length) and not mask_only:
             length = bbox_body_length(Path(images_dir) / name)
             source = "bbox" if np.isfinite(length) else "none"
@@ -568,34 +575,19 @@ def check_wl_body(df, refs, z_thr, min_count, mad_floor):
     return df
 
 
-def batch_reference(values, quantity, min_batch):
-    """Global stats of the batch itself, if it is large enough."""
-    values = np.asarray(values, dtype=float)
-    if np.isfinite(values).sum() < min_batch:
-        return None
-    return pd.DataFrame(group_stats(quantity, values))
-
-
-def one_sided(
-    df, value_col, model_refs, quantity, z_thr, min_count, mad_floor, min_batch, sign
-):
-    """z of one model quantity against the model reference, else the batch."""
+def one_sided(df, value_col, model_refs, quantity, z_thr, min_count, mad_floor, sign):
+    """z of one model quantity against frozen statistics for this run."""
     values = df[value_col].to_numpy(dtype=float)
     if not np.isfinite(values).any():
         return np.full(len(df), np.nan), "not_available", np.zeros(len(df), bool)
-    level = "model"
-    refs = model_refs
-    if lookup(refs, quantity, None, min_count)[2] == "none":
-        refs, level = batch_reference(values, quantity, min_batch), "batch"
-    z, lev, _ = reference_z(
-        values, [None] * len(df), refs, quantity, min_count, mad_floor
+    z, _, _ = reference_z(
+        values, [None] * len(df), model_refs, quantity, min_count, mad_floor
     )
-    if (lev == "none").all():
-        level = "none"
+    level = np.where(np.isfinite(z), "model", "none")
     return z, level, sign * np.nan_to_num(z) > z_thr
 
 
-def check_fold_spread_new(df, model_refs, z_thr, min_count, mad_floor, min_batch):
+def check_fold_spread_new(df, model_refs, z_thr, min_count, mad_floor):
     """Check D: fold spread / diagonal, high is bad."""
     z, level, flag = one_sided(
         df,
@@ -605,7 +597,6 @@ def check_fold_spread_new(df, model_refs, z_thr, min_count, mad_floor, min_batch
         z_thr,
         min_count,
         mad_floor,
-        min_batch,
         +1,
     )
     df["z_fold_spread"] = z
@@ -614,7 +605,7 @@ def check_fold_spread_new(df, model_refs, z_thr, min_count, mad_floor, min_batch
     return df
 
 
-def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, min_batch):
+def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, *, heatmap=True):
     """
     Check E (heatmap models only): low peak confidence or high flip
     inconsistency. flip_rel is NaN (flip part not_available) for models not
@@ -629,10 +620,9 @@ def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, min_batch):
         z_thr,
         min_count,
         mad_floor,
-        min_batch,
         -1,
     )
-    if lc == "not_available":  # not a heatmap model: no check E at all
+    if not heatmap:
         zf, lf, ff = np.full(len(df), np.nan), "not_available", np.zeros(len(df), bool)
     else:
         zf, lf, ff = one_sided(
@@ -643,7 +633,6 @@ def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, min_batch):
             z_thr,
             min_count,
             mad_floor,
-            min_batch,
             +1,
         )
     df["z_confidence"] = zc
@@ -656,7 +645,17 @@ def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, min_batch):
     return df
 
 
-def combine_new(df):
+def pixel_scores_available(df, *, heatmap, flip):
+    available = np.isfinite(df.z_wl_body)
+    available &= (df.n_models == 1) | np.isfinite(df.z_fold_spread)
+    if heatmap:
+        available &= np.isfinite(df.z_confidence)
+        if flip:
+            available &= np.isfinite(df.z_flip)
+    return available
+
+
+def combine_new(df, *, heatmap=True, flip=True):
     """
     checks_fired, n_checks, flag_any and flag_level.
 
@@ -671,7 +670,7 @@ def combine_new(df):
         for _, row in df[cols].iterrows()
     ]
     df["n_checks"] = df[cols].sum(axis=1)
-    pixels_ok = ~(
+    pixels_ok = pixel_scores_available(df, heatmap=heatmap, flip=flip) & ~(
         df["flag_B_wl_body"] | df["flag_D_fold_spread"] | df["flag_E_heatmap"]
     )
     df["flag_level"] = np.select(
@@ -690,15 +689,8 @@ def combine_new(df):
 def review_decisions(df, *, heatmap=True, flip=True):
     """Keep missing inputs separate from statistical alarms. D needs multiple models."""
     missing = ~np.isfinite(df.px_per_mm) | (df.px_per_mm <= 0)
-    unavailable = (
-        ~np.isfinite(df.z_wl_body)
-        | (~missing & ~np.isfinite(df.z_wl))
-        | ((df.n_models > 1) & ~np.isfinite(df.z_fold_spread))
-    )
-    if heatmap:
-        unavailable |= ~np.isfinite(df.z_confidence)
-        if flip:
-            unavailable |= ~np.isfinite(df.z_flip)
+    unavailable = ~pixel_scores_available(df, heatmap=heatmap, flip=flip)
+    unavailable |= ~missing & ~np.isfinite(df.z_wl)
     flagged = df.flag_level.isin(["review", "high", "scale_error"])
     unavailable |= ~(flagged | df.flag_level.eq("ok")) | ~np.isfinite(df.pred_wl_px)
     unavailable |= ~missing & (~np.isfinite(df.pred_wl_mm) | (df.pred_wl_mm <= 0))
@@ -711,7 +703,7 @@ def review_decisions(df, *, heatmap=True, flip=True):
     )
 
 
-def flag_table(pred, meta, body, refs, model_refs, args):
+def flag_table(pred, meta, body, refs, model_refs, args, *, heatmap=True, flip=True):
     """
     All checks on a prediction table. `meta`: image, genus, px_per_mm
     (NaN allowed). `body`: image, body_px, body_source.
@@ -736,7 +728,6 @@ def flag_table(pred, meta, body, refs, model_refs, args):
         args.z_threshold,
         args.min_genus_size,
         args.mad_floor,
-        args.min_batch,
     )
     df = check_heatmap(
         df,
@@ -744,9 +735,9 @@ def flag_table(pred, meta, body, refs, model_refs, args):
         args.z_threshold,
         args.min_genus_size,
         args.mad_floor,
-        args.min_batch,
+        heatmap=heatmap,
     )
-    return combine_new(df)
+    return combine_new(df, heatmap=heatmap, flip=flip)
 
 
 OUTPUT_COLUMNS = [
@@ -1005,15 +996,22 @@ def cmd_build_references(args):
         print(f"Saved {out.relative_to(ROOT)}")
 
 
-def load_references(ref_dir, runs):
+def load_references(ref_dir, runs, *, require_model=True):
     ref_dir = ROOT / ref_dir
     path = ref_dir / DATA_REF_FILE
     if not path.exists():
-        raise FileNotFoundError(f"{path} missing: run `build-references` first")
+        raise FileNotFoundError(
+            f"{path} missing: run notebook 10 for the final references"
+        )
     refs = pd.read_csv(path, keep_default_na=False, na_values=[""])
     refs["genus"] = refs["genus"].fillna("")
     model_path = ref_dir / f"model_{runs}.csv"
-    model_refs = pd.read_csv(model_path) if model_path.exists() else None
+    if require_model and not model_path.is_file():
+        raise FileNotFoundError(
+            f"Missing frozen QC reference {model_path}. Run notebook 10 for the "
+            "selected checkpoint or build references for the requested run."
+        )
+    model_refs = pd.read_csv(model_path) if model_path.is_file() else None
     if model_refs is not None:
         model_refs["genus"] = ""
     return refs, model_refs
@@ -1048,26 +1046,37 @@ def cmd_flag(args):
         names = names[: args.limit]
     if not names:
         raise SystemExit("no images to flag")
-    refs, model_refs = load_references(args.ref_dir, args.runs)
-    if model_refs is None:
-        print(f"no model reference for {args.runs}: D and E use the batch itself")
     device = resolve_device(args.device)
     print(f"{len(names)} images, models {args.runs} on {device}")
     run_dirs = run_dirs_of(args.runs)
-    flip = trained_with_flip(run_dirs) and not args.no_flip
+    trained_flip = trained_with_flip(run_dirs)
+    flip = trained_flip and not args.no_flip
     if not flip:
         print("flip consistency (E) off: models not trained with flips, or --no-flip")
     preds = predict_images(
         [images_dir / n for n in names], run_dirs, device, args.batch_size, flip=flip
     )
+    heatmap = preds["confidence"] is not None
+    refs, model_refs = load_references(
+        args.ref_dir, args.runs, require_model=heatmap or len(run_dirs) > 1
+    )
     pred = prediction_table(names, preds)
     meta = read_meta(csv_path, names)
     masks_dir = None if args.no_masks else ROOT / args.masks_dir
-    body = body_lengths(names, images_dir, masks_dir, use_masks=not args.no_masks)
-    df = flag_table(pred, meta, body, refs, model_refs, args)
-    df = review_decisions(
-        df, heatmap=preds["confidence"] is not None, flip=trained_with_flip(run_dirs)
+    # Notebook 10 freezes mask statistics only. A foreground estimate needs
+    # its own distribution and cannot be compared with mask extents.
+    has_bbox = (refs.quantity.eq("wl_body_bbox") & refs.n.ge(args.min_genus_size)).any()
+    body = body_lengths(
+        names,
+        images_dir,
+        masks_dir,
+        use_masks=not args.no_masks,
+        mask_only=not has_bbox,
     )
+    df = flag_table(
+        pred, meta, body, refs, model_refs, args, heatmap=heatmap, flip=trained_flip
+    )
+    df = review_decisions(df, heatmap=heatmap, flip=trained_flip)
 
     out_dir = ROOT / "outputs" / "analysis" / args.out_name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1084,12 +1093,6 @@ def add_threshold_args(parser):
     parser.add_argument("--z-threshold", type=float, default=3.5)
     parser.add_argument("--min-genus-size", type=int, default=5)
     parser.add_argument("--mad-floor", type=float, default=0.02)
-    parser.add_argument(
-        "--min-batch",
-        type=int,
-        default=20,
-        help="D/E batch fallback needs this many images",
-    )
     parser.add_argument("--scale-ratio-high", type=float, default=5.0)
     parser.add_argument("--scale-ratio-low", type=float, default=0.3)
 

@@ -6,7 +6,8 @@
 # early stop 10, only model_best.pth kept); only the model and loss differ
 # (-cn=ant_landmarks_heatmap). Folds come from AntLandmarkDataset
 # (n_folds/fold): WL-stratified folds of the fixed train+val pool, sizes
-# 85/85/84/85/84; the fixed test part never enters a fold and is not loaded.
+# 85/85/84/85/84. Each validation fold guides early stopping and checkpoint
+# selection but receives no weight updates. The fixed test split is excluded.
 #
 # Usage, from the project root:
 #     bash scripts/queues/cv_heatmap_s1.sh            # all 5 folds

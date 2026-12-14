@@ -14,6 +14,7 @@ run_trial() {
         run=final804_heatmap_augmented
     fi
     local folder="saved/$run"
+    local predictions="data/saved/$run/val/predictions.csv"
     if [[ ! -f "$folder/TRAINED" ]]; then
         echo "$(date) Training $run"
         "$python_bin" train.py -cn=ant_landmarks_heatmap_augmented \
@@ -23,14 +24,18 @@ run_trial() {
             "datasets.train.annotations_path=$annotations" "datasets.val.annotations_path=$annotations" \
             '~datasets.test' > "$logs/$run.train.log" 2>&1
         test -s "$folder/model_best.pth"
-        touch "$folder/TRAINED"
+        # Keep the export invalid across interruptions, even on a timestamp tie.
+        touch "$folder/VALIDATION_PENDING" "$folder/TRAINED"
     fi
-    if [[ ! -s "data/saved/$run/val/predictions.csv" ]]; then
+    if [[ -f "$folder/VALIDATION_PENDING" || ! -s "$predictions" || "$folder/model_best.pth" -nt "$predictions" ]]; then
+        touch "$folder/VALIDATION_PENDING"
         echo "$(date) Validating $run"
         "$python_bin" inference.py -cn=inference_ant_heatmap_augmented model.pretrained=false \
             "inferencer.from_pretrained=$folder/model_best.pth" "inferencer.save_path=$run" \
             inferencer.trusted_checkpoint=true "datasets.val.annotations_path=$annotations" \
             '~datasets.test' > "$logs/$run.val.log" 2>&1
+        test -s "$predictions"
+        unlink "$folder/VALIDATION_PENDING"
     fi
     echo "$(date) Complete $run"
 }

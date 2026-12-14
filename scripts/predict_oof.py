@@ -2,9 +2,9 @@
 Out-of-fold (OOF) predictions of the k-fold cross-validation runs.
 
 Each fold checkpoint saved/<prefix>_f<k>/model_best.pth predicts only the
-images that were its own validation fold, so every image of the train+val
-pool gets exactly one prediction from a model that never saw it. The fixed
-test part never enters any fold and is NOT predicted.
+images in its validation fold. Each fold was excluded from weight updates
+but used for early stopping and checkpoint selection. OOF scores are
+development estimates. The fixed test split is excluded.
 
 The model is built from each run's saved config.yaml (any architecture:
 LandmarkNet, HeatmapLandmarkNet, ...). The fold split is rebuilt by

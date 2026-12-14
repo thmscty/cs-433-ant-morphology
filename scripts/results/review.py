@@ -63,7 +63,11 @@ def screen(predictions, scales, *, species, data_ref, model_ref, body=None):
     meta = meta[["image", "auto_px_per_mm"]].rename(
         columns={"auto_px_per_mm": "px_per_mm"}
     )
-    meta["genus"] = meta.image.map(qc.image_key).map(species).map(qc.genus_of)
+    meta["genus"] = (
+        meta.image.map(qc.image_key).map(species).map(qc.genus_of)
+        if species is not None
+        else None
+    )
     settings = qc.parse_args(["flag", "--images-dir", str(PHOTOS)])
     if body is None:
         body = masked_body(predictions.image)
@@ -217,7 +221,7 @@ def audit_flags(flagged, truth):
             "Large errors": large.sum(),
             "Caught": (review & large).sum(),
             "Missed": (~review & large).sum(),
-            "Reviewed below threshold": (review & usable & ~large).sum(),
+            "QC alarms below threshold": (review & usable & ~large).sum(),
         }
     return pd.DataFrame.from_dict(rows, orient="index")
 

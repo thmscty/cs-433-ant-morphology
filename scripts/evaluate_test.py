@@ -13,8 +13,8 @@ Writes to outputs/analysis/<out_name>/:
                            and bootstrap 95% CI, images where B is better
     summary.md             the two tables in markdown
 
-The test part is meant to be looked at once, after model selection on
-validation; the script refuses to overwrite existing results (--force).
+Earlier experiments used test photographs before the validation grid.
+The overwrite guard protects existing outputs from accidental replacement.
 
     python scripts/evaluate_test.py --run-a landmarks_resnet34_s1 --run-b landmarks_heatmap_s1
 """
@@ -96,7 +96,9 @@ def summarize(tables):
 
 def paired(table_a, table_b, n_boot=10_000, seed=0):
     """Per-image difference B - A of each metric, on the same images."""
-    merged = table_a.merge(table_b, on="image", suffixes=("_a", "_b"), validate="one_to_one")
+    merged = table_a.merge(
+        table_b, on="image", suffixes=("_a", "_b"), validate="one_to_one"
+    )
     if len(merged) != len(table_a) or len(merged) != len(table_b):
         raise ValueError("the two models were not evaluated on the same images")
     rows = {}
@@ -144,8 +146,8 @@ def main(args):
     out_dir = ROOT / "outputs" / "analysis" / args.out_name
     if (out_dir / "summary.csv").exists() and not args.force:
         raise FileExistsError(
-            f"{out_dir.relative_to(ROOT)} already has test results; the test part "
-            "is evaluated once (use --force only to regenerate the same runs)"
+            f"{out_dir.relative_to(ROOT)} already has test results. "
+            "Use --force to replace them."
         )
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -161,7 +163,7 @@ def main(args):
     comparison.to_csv(out_dir / "paired.csv", index_label="metric")
 
     text = (
-        f"# Test set ({len(tables[args.run_a])} images), evaluated once\n\n"
+        f"# Fixed-split test evaluation ({len(tables[args.run_a])} images)\n\n"
         f"{markdown_table(summary, 'run')}\n\n"
         f"Paired difference {args.run_b} - {args.run_a} (negative = "
         f"{args.run_b} better), percentile bootstrap 95% CI, "

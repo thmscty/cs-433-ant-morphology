@@ -10,9 +10,11 @@ Three fixes are applied to the raw R coordinates:
 2. Point order. ~4% of rows were clicked back-to-front. Points are sorted
    so that point 1 is always the left (anterior) one.
 3. Broken rows. Rows with a WL shorter than `min_wl_px` pixels (clicks on
-   the same spot) are dropped.
+   the same spot) are dropped in the original release. The expanded
+   release requires every row and photograph before splitting.
 """
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -27,6 +29,17 @@ from src.utils.io_utils import ROOT_PATH
 logger = logging.getLogger(__name__)
 
 PARTS = ("train", "val", "test")
+
+
+def validate_expanded_ids(labels):
+    """The seed-42 permutation indexes the original sequence of 804 filenames."""
+    if "image" not in labels or len(labels) != 804 or labels.image.nunique() != 804:
+        raise ValueError("Expected 804 unique expanded annotation image IDs")
+    digest = hashlib.sha256("\n".join(labels.image.astype(str)).encode()).hexdigest()
+    if digest != "3059d6d51fbb4d8f055a08326c691820584c52fece4c4e11b1d1b0c899537054":
+        raise ValueError(
+            "The expanded annotation image IDs or their order have changed"
+        )
 
 
 def split_indices(n, split=(0.7, 0.15, 0.15), split_seed=42):
@@ -81,12 +94,19 @@ def load_annotations(annotations_path, images_dir, min_wl_px=50.0):
     """
     images_dir = Path(images_dir)
     df = pd.read_csv(annotations_path)
+    expanded = (
+        Path(annotations_path).name == "WL_digitalized_new.csv" or "original_500" in df
+    )
+    if expanded:
+        validate_expanded_ids(df)
 
     index = []
     n_dropped = 0
     for row in df.itertuples(index=False):
         path = images_dir / row.image
-        if not path.exists():
+        if not path.is_file():
+            if expanded:
+                raise FileNotFoundError(f"Missing required expanded photograph: {path}")
             n_dropped += 1
             continue
         with Image.open(path) as img:  # reads the header only
@@ -103,7 +123,14 @@ def load_annotations(annotations_path, images_dir, min_wl_px=50.0):
             np.hypot(row.X2_scale - row.X1_scale, row.Y2_scale - row.Y1_scale)
         )
         # 3. drop broken annotations
-        if not np.isfinite([wl_px, scale_px, row.scale]).all() or wl_px < min_wl_px or scale_px <= 0 or not row.scale > 0:
+        if (
+            not np.isfinite([wl_px, scale_px, row.scale]).all()
+            or wl_px < min_wl_px
+            or scale_px <= 0
+            or not row.scale > 0
+        ):
+            if expanded:
+                raise ValueError(f"Unusable expanded annotation for {row.image}")
             n_dropped += 1
             continue
 

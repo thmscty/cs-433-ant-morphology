@@ -1,5 +1,6 @@
 """Regression checks for the expanded split, YOLO export and single-model review."""
 
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,14 +8,96 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+from omegaconf import OmegaConf
 from PIL import Image, ImageDraw
 
 from scripts import extract_scale
 from scripts import flag_new_images as qc
+from scripts.evaluate_test import test_dataset as checkpoint_dataset
 from scripts.finalize_scale import training_rows, verify_export
 from scripts.results import analysis, plots, review
 from src.datasets.ant_landmarks import split_indices
 from src.utils import scale_yolo as y
+
+
+class ExpandedSplitTests(unittest.TestCase):
+    # Sorted filenames from the archived validation and test exports, plus
+    # their complement in the 804 annotations. No lab images needed here.
+    expected = {
+        "train": (
+            563,
+            "f43648bab7c42dd55ca64acfdd7e333149c2fafdb170547ef8fd1fcb772c57f7",
+        ),
+        "val": (
+            121,
+            "94315086bb874ed76b8496f59a0915f069550363dcddec3ad9211d3d7781e9e5",
+        ),
+        "test": (
+            120,
+            "d0330c4ed4cf7cd2c6a14b97202d4ff17a5a40bd6883a603dc6bed8091447f41",
+        ),
+    }
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.images = Path(tmp.name)
+        self.labels = pd.read_csv(analysis.ANNOTATIONS)
+        photo = Image.new("L", (4, 4))
+        for name in self.labels.image:
+            photo.save(self.images / name)
+        self.options = dict(
+            annotations_path=str(analysis.ANNOTATIONS),
+            images_dir=str(self.images),
+            split=[0.7, 0.15, 0.15],
+            split_seed=42,
+            min_wl_px=50,
+        )
+
+    def checkpoint_test(self):
+        cfg = OmegaConf.create(
+            {
+                "datasets": {"val": self.options},
+                "img_size": 384,
+                "transforms": {"instance_transforms": {"inference": None}},
+            }
+        )
+        return checkpoint_dataset(cfg)
+
+    def test_archived_membership_including_checkpoint_evaluation(self):
+        for part, expected in self.expected.items():
+            ds = (
+                self.checkpoint_test()
+                if part == "test"
+                else analysis.AntLandmarkDataset(part, **self.options)
+            )
+            names = sorted(row["image_name"] for row in ds._index)
+            digest = hashlib.sha256("\n".join(names).encode()).hexdigest()
+            self.assertEqual((len(names), digest), expected)
+
+    def test_missing_training_photo_stops_every_split_before_permutation(self):
+        missing = training_rows(self.labels).image.iloc[0]
+        (self.images / missing).unlink()
+        with patch("src.datasets.ant_landmarks.split_indices") as split:
+            for part in ("train", "val"):
+                with self.assertRaisesRegex(FileNotFoundError, missing):
+                    analysis.AntLandmarkDataset(part, **self.options)
+            with self.assertRaisesRegex(FileNotFoundError, missing):
+                self.checkpoint_test()
+            split.assert_not_called()
+
+    def test_reordered_duplicate_or_unusable_annotations_cannot_shift_splits(self):
+        path = self.images / analysis.ANNOTATIONS.name
+        self.options["annotations_path"] = str(path)
+        for labels in (
+            self.labels.iloc[::-1],
+            self.labels.iloc[1:],
+            self.labels.assign(image=self.labels.image.iloc[0]),
+            self.labels.assign(scale=0),
+        ):
+            labels.to_csv(path, index=False)
+            with self.assertRaisesRegex(ValueError, "expanded"):
+                self.checkpoint_test()
 
 
 class CalibrationTests(unittest.TestCase):
@@ -119,6 +202,57 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(result.accepted_wl_mm.count(), 1)
         data.loc[4, "pred_wl_mm"] = np.inf
         self.assertTrue(qc.review_decisions(data).needs_review.all())
+
+    def test_flag_command_requires_named_reference_and_routes_missing_mask(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(qc, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            Image.new("RGB", (100, 80)).save(root / "a.jpg")
+            pd.DataFrame({"image": ["a"], "px_per_mm": [30]}).to_csv(
+                root / "meta.csv", index=False
+            )
+            refs = qc.group_stats("log_wl_mm", np.linspace(-1, 1, 10))
+            refs += qc.group_stats("wl_body_mask", np.linspace(0.2, 0.4, 10))
+            pd.DataFrame(refs).to_csv(root / "references.csv", index=False)
+            points = np.array([[[20, 30, 50, 30]]])
+            preds = dict(
+                sizes=np.array([[100, 80]]),
+                points=points,
+                flip_points=points,
+                confidence=np.array([[0.14]]),
+            )
+            args = qc.parse_args(
+                [
+                    "flag",
+                    "--images-dir",
+                    ".",
+                    "--masks-dir",
+                    ".",
+                    "--csv",
+                    "meta.csv",
+                    "--ref-dir",
+                    ".",
+                    "--runs",
+                    "selected",
+                    "--device",
+                    "cpu",
+                ]
+            )
+            with patch.object(qc, "run_dirs_of", return_value=[root]), patch.object(
+                qc, "trained_with_flip", return_value=True
+            ), patch.object(qc, "predict_images", return_value=preds):
+                with self.assertRaisesRegex(FileNotFoundError, "model_selected.csv"):
+                    qc.cmd_flag(args)
+                model = qc.group_stats("confidence@1", np.linspace(0.1, 0.18, 64))
+                model += qc.group_stats("flip_rel@1", np.linspace(0, 0.01, 64))
+                pd.DataFrame(model).to_csv(root / "model_selected.csv", index=False)
+                qc.cmd_flag(args)
+                row = pd.read_csv(
+                    root / "outputs/analysis/new_images_flags/flags.csv"
+                ).iloc[0]
+                self.assertEqual(row.check_E_level, "model")
+                self.assertEqual(row.check_E_flip_level, "model")
+                self.assertTrue(row.qc_unavailable and row.needs_review)
+                self.assertFalse(row.flag_any)
 
     def test_rejected_or_infinite_metadata_cannot_give_a_length(self):
         with tempfile.TemporaryDirectory() as tmp:

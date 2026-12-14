@@ -1,3 +1,5 @@
+import os
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +23,62 @@ class HeatmapGridTests(unittest.TestCase):
         self.table["MAE (mm)"] = 0.04
         self.table.loc[tuning.REFERENCE, "MAE (mm)"] = 0.03
         self.table.iloc[0, -1] = 0.02
+
+    def test_retrained_trial_replaces_stale_predictions_and_then_skips(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            queue = root / "scripts/queues/heatmap_grid.sh"
+            queue.parent.mkdir(parents=True)
+            source = (
+                tuning.analysis.ROOT_PATH / "scripts/queues/heatmap_grid.sh"
+            ).read_text()
+            queue.write_text(
+                source.split("\nfor lr in")[0] + "\nrun_trial 0.0003 2 0.0001\n"
+            )
+            run = root / "saved" / tuning.REFERENCE
+            run.mkdir(parents=True)
+            csv = root / "data/saved" / tuning.REFERENCE / "val/predictions.csv"
+            csv.parent.mkdir(parents=True)
+            csv.write_text("old")
+            stub = root / "stub"
+            stub.write_text(
+                "#!/bin/bash\necho $1 >> calls\n"
+                f'if [[ $1 == train.py ]]; then echo new > "{run}/model_best.pth"\n'
+                f'else echo fresh > "{csv}"\nfi\n'
+            )
+            stub.chmod(0o700)
+            for _ in range(2):
+                subprocess.run(
+                    ["bash", str(queue)],
+                    check=True,
+                    capture_output=True,
+                    env={**os.environ, "PYTHON": str(stub)},
+                )
+            self.assertEqual(csv.read_text().strip(), "fresh")
+            self.assertEqual(
+                (root / "calls").read_text().splitlines(), ["train.py", "inference.py"]
+            )
+
+    def test_grid_reader_rejects_interrupted_or_outdated_export(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / "saved" / tuning.REFERENCE
+            run.mkdir(parents=True)
+            csv = root / "data/saved" / tuning.REFERENCE / "val/predictions.csv"
+            csv.parent.mkdir(parents=True)
+            csv.write_text("old")
+            checkpoint = run / "model_best.pth"
+            checkpoint.touch()
+            with patch.object(tuning.analysis, "ROOT_PATH", root), patch.object(
+                tuning.analysis, "DATA", root / "data"
+            ):
+                os.utime(csv, (1, 1))
+                with self.assertRaisesRegex(ValueError, "Stale"):
+                    tuning.analysis.read_export(run.name)
+                csv.touch()
+                (run / "VALIDATION_PENDING").touch()
+                with self.assertRaisesRegex(ValueError, "Stale"):
+                    tuning.analysis.read_export(run.name)
 
     def test_grid_requires_all_eighteen_unique_points(self):
         self.assertEqual(len(self.table), 18)

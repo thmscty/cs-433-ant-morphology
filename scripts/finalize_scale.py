@@ -10,19 +10,19 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.datasets.ant_landmarks import split_indices
-from src.utils.scale_yolo import COLUMNS, finalize, legend_rules
+from src.datasets.ant_landmarks import (  # noqa: E402
+    split_indices,
+    validate_expanded_ids,
+)
+from src.utils.scale_yolo import COLUMNS, finalize, legend_rules  # noqa: E402
 
 
 def training_rows(labels):
     """The expanded CSV contains all 804 usable rows, in split order before shuffling."""
+    validate_expanded_ids(labels)
     wl = np.hypot(labels.X2_WL - labels.X1_WL, labels.Y2_WL - labels.Y1_WL)
     bar = np.hypot(labels.X2_scale - labels.X1_scale, labels.Y2_scale - labels.Y1_scale)
-    if (
-        len(labels) != 804
-        or labels.image.nunique() != 804
-        or not (wl.ge(50) & bar.gt(0) & labels.scale.gt(0)).all()
-    ):
+    if not (wl.ge(50) & bar.gt(0) & labels.scale.gt(0)).all():
         raise ValueError("Expected the complete expanded annotation file")
     order, bounds = split_indices(len(labels))
     return labels.iloc[order[slice(*bounds["train"])]]

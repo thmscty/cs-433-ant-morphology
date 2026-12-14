@@ -3,9 +3,9 @@ Validate scripts/flag_new_images.py on the annotated out-of-fold images,
 pretending they are NOT in mor_dig.
 
 For each CV fold k:
-- the images of fold k are predicted by the fold-k model only (the model
-  that never saw them; the coordinates are checked against the existing
-  out-of-fold val_errors.csv), with peak confidence and, for flip-trained
+- fold k was excluded from weight updates but used for early stopping and
+  checkpoint selection. We compare its predictions with the archived
+  out-of-fold val_errors.csv, with peak confidence and, for flip-trained
   models, the mirrored pass. Check D needs several models per image and is
   therefore not available.
 - the reference tables are rebuilt WITHOUT the images of fold k (neither
@@ -106,7 +106,14 @@ def new_flags(oof, mor_dig, annotated, body, model_refs, args):
         )
         for source in out:
             df = flag_table(
-                pred, meta, body_variant(body, source), refs, model_refs, args
+                pred,
+                meta,
+                body_variant(body, source),
+                refs,
+                model_refs,
+                args,
+                heatmap=preds["confidence"] is not None,
+                flip=flip,
             )
             out[source].append(df.assign(fold=fold))
         print(f"  fold {fold}: {len(names)} images", flush=True)
@@ -138,7 +145,7 @@ def summary(cmp, new, args, flip):
         f"# flag_new_images validation: {args.oof} ({args.runs})",
         "",
         f"{len(cmp)} annotated out-of-fold images, each predicted by the fold "
-        "model that did not see it; references rebuilt without the fold. "
+        "model selected on that fold. References excluded the fold. "
         f"Flip consistency: {'on' if flip else 'off (models not trained with flips)'}. "
         "Check D: not available (one model per image). "
         f"OOF WL MAE {cmp['abs_wl_err_mm'].mean():.4f} mm, MAPE "
@@ -225,11 +232,6 @@ def main(args):
     )
     body = pd.read_csv(ROOT / args.ref_dir / BODY_FILE)
     _, model_refs = load_references(args.ref_dir, args.runs)
-    if model_refs is None:
-        raise FileNotFoundError(
-            f"no model reference for {args.runs}: run "
-            f"`flag_new_images.py build-references --runs {args.runs}`"
-        )
     print(f"{args.oof}: {len(oof)} images, per fold:", flush=True)
     new, flip = new_flags(oof, mor_dig, annotated, body, model_refs, args)
 
@@ -282,7 +284,6 @@ def parse_args(argv=None):
     parser.add_argument("--z-threshold", type=float, default=3.5)
     parser.add_argument("--min-genus-size", type=int, default=5)
     parser.add_argument("--mad-floor", type=float, default=0.02)
-    parser.add_argument("--min-batch", type=int, default=20)
     parser.add_argument("--scale-ratio-high", type=float, default=5.0)
     parser.add_argument("--scale-ratio-low", type=float, default=0.3)
     args = parser.parse_args(argv)
