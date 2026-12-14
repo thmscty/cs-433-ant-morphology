@@ -1,4 +1,4 @@
-"""Scale-bar detection and legend parsing from Notebook 02."""
+"""Historical band detector and EasyOCR parser for the previous export only."""
 
 import re
 

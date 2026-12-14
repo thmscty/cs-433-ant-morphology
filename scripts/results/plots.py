@@ -10,7 +10,6 @@ from scripts import flag_new_images as qc
 from scripts import plot_flags
 from scripts.results.analysis import DATA, MODELS, PHOTOS, XY
 from scripts.results.review import LEVELS
-from src.utils.scale_detection import detect_bar, legend_crop, source_of
 
 COLORS = {
     "mean": "#777777",
@@ -248,41 +247,23 @@ def scale_errors(accepted):
     plt.show()
 
 
-def scale_examples(names, scales):
-    fig, axes = plt.subplots(
-        len(names), 2, figsize=(10, 6), squeeze=False, constrained_layout=True
-    )
-    for (scene, zoom), name in zip(axes, names):
-        row = scales.loc[name]
-        with Image.open(PHOTOS / name) as raw:
-            bar = detect_bar(raw, source_of(name))
-            assert bar and bar["x2"] - bar["x1"] == row.len_px
-            scene.imshow(raw)
-            zoom.imshow(legend_crop(raw, bar))
-        scene.plot([bar["x1"], bar["x2"]], [bar["y"]] * 2, color="darkorange", lw=3)
-        scene.set_title(f"{name} · detected bar {row.len_px:g} px", fontsize=10)
-        zoom.set_title(
-            f"OCR {row.legend_raw!r} → {row.scale_mm:g} mm → {row.px_per_mm:g} px/mm",
-            fontsize=10,
-        )
-        scene.axis("off")
-        zoom.axis("off")
-    plt.show()
-
-
 def trigger(row):
     why = []
     if row.flag_A_wl_range or row.flag_level == "scale_error":
         why.append(f"WL {row.wl_ratio_ref:.1f}× {row.check_A_level} median")
     if row.flag_B_wl_body:
         why.append(f"WL/body z {row.z_wl_body:+.1f}")
-    if row.flag_C_position:
-        why.append("unusual angle or midpoint")
+    if row.flag_D_fold_spread:
+        why.append(f"fold spread z {row.z_fold_spread:+.1f}")
+    if row.missing_scale:
+        why.append("no accepted scale")
+    if row.qc_unavailable:
+        why.append("incomplete QC")
     if row.flag_E_confidence:
         why.append(f"weak peak z {row.z_confidence:+.1f}")
     if row.flag_E_flip:
         why.append(f"flip shift z {row.z_flip:+.1f}")
-    return ", ".join(why) or "No counted check fired"
+    return ", ".join(why) or "Passed"
 
 
 def flag_examples(flagged):
@@ -323,7 +304,11 @@ def flag_examples(flagged):
 
 def heatmaps(photos, red, maps):
     fig, axes = plt.subplots(
-        len(photos), 3, figsize=(9, 5), squeeze=False, constrained_layout=True
+        len(photos),
+        3,
+        figsize=(10, 2.25 * len(photos)),
+        squeeze=False,
+        constrained_layout=True,
     )
     for (name, image), panels, channel, peaks in zip(photos.items(), axes, red, maps):
         panels[0].imshow(image)
@@ -337,24 +322,34 @@ def heatmaps(photos, red, maps):
     plt.show()
 
 
-def decisions(photos, demo_scales, decisions):
+def decisions(photos, demo_scales, decisions, manual):
+    """The export retains bar length but no box. Locate the crop with the manual clicks."""
     fig, axes = plt.subplots(
-        len(photos), 2, squeeze=False, figsize=(9, 5.5), constrained_layout=True
+        len(photos),
+        2,
+        squeeze=False,
+        figsize=(10, 2.65 * len(photos)),
+        constrained_layout=True,
+        width_ratios=[1, 1.25],
     )
     for (zoom, scene), (name, im) in zip(axes, photos.items()):
-        r = decisions.loc[name]
-        bar = detect_bar(im, source_of(name))
-        if bar:
-            zoom.imshow(legend_crop(im, bar))
+        r, label, scale = decisions.loc[name], manual.loc[name], demo_scales.loc[name]
+        x = np.array([label.X1_scale, label.X2_scale])
+        y = im.height - np.array([label.Y1_scale, label.Y2_scale])
+        pad = max(65, np.ptp(x) * 0.4)
+        zoom.imshow(im)
+        zoom.plot(x, y, "o-", color="#007989", lw=2, ms=3)
+        zoom.set_xlim(max(0, x.min() - pad), min(im.width, x.max() + pad))
+        zoom.set_ylim(min(im.height, y.max() + pad), max(0, y.min() - pad))
         zoom.set_title(
-            f"Legend {demo_scales.at[name, 'legend_raw']!r} · {r.px_per_mm:g} px/mm"
-        )
-        scene.imshow(im)
-        show_segment(scene, r[XY], "x-", color="orange")
-        scene.set_title(
-            f"{r.pred_wl_px:.1f} px → {r.pred_wl_mm:.3f} mm · {r.flag_level}\n{trigger(r)}",
+            f"Stored span {scale.len_px:g} px · OCR {scale.legend_raw!r}\n"
+            f"Manual {np.hypot(np.ptp(x), np.ptp(y)):.1f} px · {label.scale:g} mm",
             fontsize=9,
         )
+        scene.imshow(im)
+        show_segment(scene, r[XY], "x-", color="darkorange")
+        value = "unavailable" if r.missing_scale else f"{r.pred_wl_mm:.3f} mm"
+        scene.set_title(f"{name} · {value}\n{trigger(r)}", fontsize=9)
         zoom.axis("off")
         scene.axis("off")
     plt.show()
@@ -408,32 +403,6 @@ def length_agreement(truth, exports, keys):
         )
         ax.set_title(MODELS[key], fontsize=10)
     np.atleast_1d(axes)[0].set_ylabel("Predicted length (mm)")
-    plt.show()
-
-
-def bar_comparison(name, labels):
-    """Zoom to both bar spans, converting the manual clicks from bottom-left coordinates."""
-    manual = labels.set_index("image").loc[name]
-    with Image.open(PHOTOS / name) as image:
-        bar = detect_bar(image, source_of(name))
-        x = np.array([manual.X1_scale, manual.X2_scale])
-        y = image.height - np.array([manual.Y1_scale, manual.Y2_scale])
-        left = max(0, int(min(bar["x1"], x.min()) - 100))
-        right = min(image.width, int(max(bar["x2"], x.max()) + 100))
-        top = max(0, int(min(bar["y"], y.min()) - 80))
-        bottom = min(image.height, int(max(bar["y"], y.max()) + 80))
-        fig, ax = plt.subplots(figsize=(6, 2.1), constrained_layout=True)
-        ax.imshow(
-            image.crop((left, top, right, bottom)), extent=[left, right, bottom, top]
-        )
-    ax.plot([bar["x1"], bar["x2"]], [bar["y"]] * 2, color="#d65219", lw=2)
-    ax.plot(x, y, color="#007989", lw=2)
-    length = np.hypot(x[1] - x[0], y[1] - y[0])
-    ax.set_title(
-        f"{Path(name).stem} · Detected {bar['len_px']} px (orange) and manual {length:.1f} px (teal)",
-        fontsize=9,
-    )
-    ax.axis("off")
     plt.show()
 
 

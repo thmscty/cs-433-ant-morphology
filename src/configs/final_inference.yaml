@@ -1,0 +1,12 @@
+defaults:
+  - inference_ant_heatmap_augmented
+  - _self_
+datasets:
+  val:
+    annotations_path: data/WL_digitalized_new.csv
+  test:
+    annotations_path: data/WL_digitalized_new.csv
+inferencer:
+  from_pretrained: saved/grid804_lr0.0003_s1_wd0.0001/model_best.pth
+  auto_scale_path: data/scale_auto.csv
+  save_path: final_measurements

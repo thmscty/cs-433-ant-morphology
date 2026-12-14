@@ -1,30 +1,32 @@
-# Python et environnement local
 __pycache__/
 *.py[cod]
-.venv/
+.venv
 venv/
 .env
 .ipynb_checkpoints/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 .DS_Store
+.worktrees/
 
-# Données locales : conserver uniquement la structure et le modèle de métadonnées
+# Keep raw lab files, checkpoints and generated results local.
 data/*
 !data/images/
 data/images/*
 !data/images/.gitkeep
-!data/metadata.csv
 !data/heatmap_grid.csv
-
-# Figures et résultats générés
+!data/WL_comparison_errors_150.csv
+!data/WL_digitalized_new.csv
+!data/mor_dig.csv
+!data/scale_auto.csv
+!data/scale_auto_old.csv
 outputs/*
 !outputs/.gitkeep
-
-# Training pipeline (pytorch_project_template)
 saved/
 wandb/
-.cometml-runs/
 *.log
-.mypy_cache/
-src/configs/inference_ant.yaml
+*.pt
+*.pth
+*.onnx
+*.zip

@@ -1,20 +1,8 @@
-"""
-Write scripts/demo_images.txt: the 40 mor_dig images of the notebook 09 demo.
+"""Reconstruct the original 40 demo IDs and join the current automatic scales.
 
-The file is a CSV (image, species, px_per_mm). It is both the image list of
-`flag_new_images.py build-references --exclude-list` and the metadata CSV of
-`flag_new_images.py flag --csv`. px_per_mm is the automatic scale of
-data/scale_auto.csv when the extractor accepted it, else empty (no scale).
-
-Selection (seed 0):
-- antweb1008607_p_1 (Aenictus), an annotated image;
-- casent0102556_p_1 (Strumigenys), a known scale error: its legend "0. 2 mm"
-  was read as 2 mm instead of 0.2 mm. Its genus has enough mor_dig rows for a genus-level WL reference,
-  which a scale_error needs;
-- 38 unannotated images (the CV models never trained on them), one per
-  genus, from 38 genera drawn at random among genera with >= 5 mor_dig rows.
-
-    python scripts/make_demo_list.py
+The two fixed examples predate the YOLO export. The other 38 were sampled
+by genus (seed 0) outside the original annotations. Notebook 10 excludes
+all expanded labels before using the remaining 35 examples.
 """
 
 import argparse
@@ -60,7 +48,11 @@ def main(argv=None):
     args = p.parse_args(argv)
 
     mor_dig = pd.read_csv(ROOT / "data" / "mor_dig.csv")
-    annotated = pd.read_csv(ROOT / "data" / "WL_digitalized.csv")["image"]
+    annotated = (
+        pd.read_csv(ROOT / "data" / "WL_digitalized_new.csv")
+        .query("original_500")
+        .image
+    )
     annotated_keys = set(annotated.str.replace(r"\.jpe?g$", "", regex=True))
     on_disk = {p.stem for p in (ROOT / "data" / "images" / "original").glob("*.jpg")}
     demo = select_demo(mor_dig, annotated_keys, on_disk, args.n, args.seed)

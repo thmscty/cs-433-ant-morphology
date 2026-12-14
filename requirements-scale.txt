@@ -1,6 +1,4 @@
-# Optional: root 02_extract_scale.ipynb (install after requirements.txt).
-opencv-python
-ultralytics>=8.4
+# Additional packages for live detection and OCR in notebook 02
+ultralytics==8.4.237
 paddleocr==3.7.0
-onnxruntime
-pyyaml
+onnxruntime==1.19.2

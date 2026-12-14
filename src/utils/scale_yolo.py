@@ -5,7 +5,7 @@ length in pixels, PaddleOCR reads the legend (e.g. "0.5 mm") and px_per_mm = len
 Images whose legend cannot be read, or has a value never seen in the training split, are flagged
 (check = True) and get no px_per_mm.
 
-How each parameter is justified is shown in notebooks/02_extract_scale.ipynb (section 4).
+See notebooks/02_extract_scale_yolo.ipynb (section 4) for the geometry checks.
 """
 import re
 
@@ -32,12 +32,18 @@ LEGEND_MIN_PAD_X = 0.08  # legend crop minimum margin (fraction of image width)
 LEGEND_PAD_Y = 0.10      # legend crop half-height (fraction of image height)
 UPSCALE = 2              # OCR crop enlargement
 
-COLUMNS = ["image", "len_px", "legend_raw", "scale_mm", "px_per_mm", "check", "source"]
+COLUMNS = ["image", "len_px", "legend_raw", "scale_mm", "check", "px_per_mm", "source"]
 
 
 def source_of(name):
     """Source collection of an image: the leading letters of its file name."""
-    return re.match(r"[a-z]+", name).group()
+    prefix = re.match(r"[a-z]+", name.lower())
+    return prefix.group() if prefix else "unknown"
+
+
+def legend_rules(train):
+    """Allowed millimetre values by source, with a pooled fallback for unseen sources."""
+    return train.groupby(train.image.map(source_of)).scale.agg(set).to_dict(), set(train.scale)
 
 
 def detect_box(model, image, imgsz=1024):
@@ -191,7 +197,7 @@ def extract(path, model, ocr):
     box, score = detect_box(model, image)
     bar = refine_bar(image, box) if box else None
     if bar:
-        row.update(len_px=bar["len_px"], det_conf=score, legend_raw=read_legend(ocr, image, bar))
+        row.update(**bar, det_conf=score, legend_raw=read_legend(ocr, image, bar))
     return row
 
 
@@ -201,10 +207,13 @@ def finalize(raw, allowed_by_source, allowed_all):
     A legend value is accepted only if it appears in the training annotations of the same source
     (or in any source, for a source not seen in training).
     """
+    if raw.image.isna().any() or raw.image.duplicated().any():
+        raise ValueError("Expected one reading per image")
     df = raw.copy()
     df["source"] = df.image.map(source_of)
     df["scale_mm"] = df.legend_raw.fillna("").map(parse_mm)
     known = [mm in allowed_by_source.get(s, allowed_all) for s, mm in zip(df.source, df.scale_mm)]
-    df["check"] = ~(np.array(known, dtype=bool) & df.len_px.notna().to_numpy())
+    valid = np.isfinite(df.len_px) & df.len_px.gt(0) & df.scale_mm.gt(0)
+    df["check"] = ~(np.array(known, dtype=bool) & valid)
     df["px_per_mm"] = np.where(df.check, np.nan, df.len_px / df.scale_mm)
     return df[COLUMNS]

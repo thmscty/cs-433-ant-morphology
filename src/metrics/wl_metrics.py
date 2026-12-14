@@ -3,8 +3,7 @@ Metrics for Weber's length (WL) landmark prediction.
 
 All metrics are computed in the ORIGINAL image space. The mm conversion
 uses the manually digitalized scale bar (px_per_mm), so they measure the
-landmark model alone. Once the automatic scale-bar extraction works, plug
-its px_per_mm in to measure the full pipeline.
+landmark model alone. Automatic calibration is evaluated separately using the stored pixel coordinates.
 """
 
 import torch

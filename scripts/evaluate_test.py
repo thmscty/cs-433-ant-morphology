@@ -1,8 +1,8 @@
 """
-Final, one-time evaluation of two fixed-split models on the held-out test part.
+Paired test evaluation of two fixed-split checkpoints.
 
 Both models are rebuilt from their saved config.yaml (any architecture) and
-predict the fixed test part (split 70/15/15, split_seed 42: 74 images). The
+predict the fixed test part (split 70/15/15, split_seed 42: 74 original or 120 expanded images). The
 test dataset is built from the run's val dataset config with part="test",
 because training runs use '~datasets.test' and do not store a test config.
 
@@ -96,7 +96,7 @@ def summarize(tables):
 
 def paired(table_a, table_b, n_boot=10_000, seed=0):
     """Per-image difference B - A of each metric, on the same images."""
-    merged = table_a.merge(table_b, on="image", suffixes=("_a", "_b"))
+    merged = table_a.merge(table_b, on="image", suffixes=("_a", "_b"), validate="one_to_one")
     if len(merged) != len(table_a) or len(merged) != len(table_b):
         raise ValueError("the two models were not evaluated on the same images")
     rows = {}

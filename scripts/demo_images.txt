@@ -1,6 +1,6 @@
 image,species,px_per_mm
 antweb1008607_p_1.jpg,Aenictus turneri,494.0
-casent0102556_p_1.jpg,Strumigenys tacta,88.0
+casent0102556_p_1.jpg,Strumigenys tacta,880.0
 casent0281793_p_1.jpg,Acanthomyrmex dusun,216.0
 casent0903674_p_1.jpg,Acanthostichus quirozi,335.0
 casent0106009_p_1.jpg,Acropyga acutiventris,374.0
@@ -9,7 +9,7 @@ jtlc000009529_p_1.jpg,Azteca nigricans,260.0
 casent0251944_p_1.jpg,Bothroponera strigulosa,108.0
 casent0101218_p_1.jpg,Cardiocondyla shuckardi,555.0
 casent0912612_p_1.jpg,Cephalotes patei,179.0
-casent0217887_p_1.jpg,Chelaner longiceps,
+casent0217887_p_1.jpg,Chelaner longiceps,408.0
 casent0900004_p_1.jpg,Colobostruma biconvexa,1010.0
 casent0916096_p_1.jpg,Diacamma reductostriatum,73.0
 casent0906316_p_1.jpg,Formica dusmeti,129.0
@@ -25,10 +25,10 @@ jdm32-001966-1_p_1.jpg,Melophorus translucens,626.0
 casent0172477_p_1.jpg,Mesostruma loweryi,448.0
 inb0003679932_p_1.jpg,Mycetophylax snellingi,642.0
 casent0908953_p_1.jpg,Myrmecina bandarensis,468.0
-casent0217728_p_1.jpg,Myrmecocystus nequazcatl,
+casent0217728_p_1.jpg,Myrmecocystus nequazcatl,226.0
 casent0280548_p_1.jpg,Myrmelachista meganaranja,685.0
-casent0900410_p_1.jpg,Ocymyrmex shushan,
-casent0902709_p_1.jpg,Parasyscia centurio,
+casent0900410_p_1.jpg,Ocymyrmex shushan,237.0
+casent0902709_p_1.jpg,Parasyscia centurio,188.0
 casent0615594_p_1.jpg,Pheidole muralla,635.0
 casent0103176_p_1.jpg,Polyrhachis hilaris,246.0
 casent0104432_p_1.jpg,Ponera exotica,582.0

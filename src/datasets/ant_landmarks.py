@@ -29,6 +29,20 @@ logger = logging.getLogger(__name__)
 PARTS = ("train", "val", "test")
 
 
+def split_indices(n, split=(0.7, 0.15, 0.15), split_seed=42):
+    """Seeded permutation and slice bounds in the order of usable CSV rows."""
+    rng = np.random.default_rng(split_seed)
+    order = rng.permutation(n)
+    n_train = int(round(split[0] * n))
+    n_val = int(round(split[1] * n))
+    bounds = {
+        "train": (0, n_train),
+        "val": (n_train, n_train + n_val),
+        "test": (n_train + n_val, n),
+    }
+    return order, bounds
+
+
 def cv_fold_ids(values, n_folds, seed):
     """
     Deterministic fold assignment stratified by `values` (here WL in mm).
@@ -89,7 +103,7 @@ def load_annotations(annotations_path, images_dir, min_wl_px=50.0):
             np.hypot(row.X2_scale - row.X1_scale, row.Y2_scale - row.Y1_scale)
         )
         # 3. drop broken annotations
-        if wl_px < min_wl_px or scale_px <= 0 or not row.scale > 0:
+        if not np.isfinite([wl_px, scale_px, row.scale]).all() or wl_px < min_wl_px or scale_px <= 0 or not row.scale > 0:
             n_dropped += 1
             continue
 
@@ -195,20 +209,12 @@ class AntLandmarkDataset(BaseDataset):
         )
 
         # deterministic split, identical for every part
-        rng = np.random.default_rng(split_seed)
-        order = rng.permutation(len(index))
-        n_train = int(round(split[0] * len(index)))
-        n_val = int(round(split[1] * len(index)))
-        bounds = {
-            "train": (0, n_train),
-            "val": (n_train, n_train + n_val),
-            "test": (n_train + n_val, len(index)),
-        }
+        order, bounds = split_indices(len(index), split, split_seed)
         if self.n_folds is None or part == "test":
             start, end = bounds[part]
             part_index = [index[i] for i in order[start:end]]
         else:
-            pool = [index[i] for i in order[: n_train + n_val]]  # train + val
+            pool = [index[i] for i in order[: bounds["val"][1]]]  # train + val
             fold_ids = cv_fold_ids([r["wl_mm"] for r in pool], self.n_folds, split_seed)
             in_val = fold_ids == self.fold
             keep = in_val if part == "val" else ~in_val

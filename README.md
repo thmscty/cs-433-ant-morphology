@@ -1,460 +1,119 @@
-# Ant morphology — CS-433
+# Measuring Weber’s length from profile photographs
 
-A computer vision project exploring ant images and morphological measurements.
+EPFL CS-433 · Ant morphology project with the Department of Ecology and Evolution, University of Lausanne
 
-## Structure
+Start with [10 · Final results](notebooks/10_final_results.ipynb). The executed notebooks include the figures and tables. The final four photographs show a successful measurement, an unreadable legend, a flagged prediction and an error that passed every check.
 
-```text
-├── data/
-│   ├── images/                     # Dataset images
-│   └── metadata.csv                # Optional metadata template
-├── notebooks/
-│   └── 01_data_exploration.ipynb    # Dataset exploration
-├── outputs/                        # Generated figures and results
-├── requirements.txt
-└── README.md
-```
+Weber’s length (WL) spans the mesosoma from the anterior pronotum to the posterior propodeum. We predict these two points on an RGB image, restore their coordinates to the original resolution and divide the pixel distance by the estimated pixels per millimetre. YOLOv8n locates the scale bar, geometric refinement measures its width and PaddleOCR reads the legend. We use the supplied masks for a separate check on body proportions.
 
-## Where to put the data
+## What the laboratory would receive
 
-Copy images into **`data/images/`** and CSV files into **`data/`**.
-Keep the dataset's original filenames and subfolders. The notebooks expect:
+| Expanded test set | Photos | WL MAE (mm) | WL MAPE |
+|---|---:|---:|---:|
+| Manual scale, all | 120 | 0.0333 | 2.53% |
+| Manual scale, paired | 117 | 0.0331 | 2.54% |
+| Automatic scale, paired | 117 | 0.0388 | 2.94% |
+| Automatic, sent to review with a length | 11 | 0.0891 | 5.59% |
+| Automatic, passed all checks | 106 | 0.0336 | 2.66% |
 
-```text
-data/
-├── images/
-│   ├── original/          # Original photographs
-│   └── mask/              # Segmentation masks, if available
-├── WL_digitalized.csv     # Weber's length annotations; requires an "image" column
-├── scale_auto.csv         # Automatically extracted image scales (px/mm)
-└── metadata.csv           # Optional metadata
-```
+Of 120 photos, 3 lacked an accepted scale and 11 triggered quality control (QC). There was no overlap or additional missing check, leaving **14 for inspection and 106 automatic measurements (88.3%)**. The 95% bootstrap interval for MAE among passes was 0.0276–0.0403 mm. QC caught one of two calibrated errors above 10%. A short bar estimate escaped review even though it produced a 12.2% WL error.
 
-Notebook 01 contains the original exploration. `notebooks/02_additional_exploration.ipynb` prepares for the first lab meeting: a data inventory, file matching, annotation coverage, a few examples, and questions for the lab.
+The previous calibration gave 95 passes with 0.0312 mm MAE. On the 95 photos passing both pipelines, MAE rose to 0.0325 mm. The main gain was coverage. These estimates apply to this sample of standardized AntWeb views with masks. The error cutoffs have no agreed biological tolerance attached.
 
-The two notebooks run independently. Notebook 02 does not calculate new measurements, read the RData file, or export files. Existing results in `outputs/` come from earlier versions.
+## Experiments and files
 
-Images, dataset CSVs, and results are ignored by Git; only the `metadata.csv` template is tracked. Keep the original data unchanged and save generated results in `outputs/`.
+| Notebook | Evidence |
+|---|---|
+| [01 · First meeting](notebooks/01_first_meeting.ipynb) | Image inventory, clicks, framing and 150 repeated digitizations |
+| [02 · Scale extraction](notebooks/02_extract_scale_yolo.ipynb) | Detector labels, geometric refinement, legend parsing, coverage and calibration errors |
+| [06 · ResNet-34](notebooks/06_resnet34_comparison.ipynb) | Four original heads or augmentation settings, training losses and shared specimens |
+| [07 · All models](notebooks/07_all_models_comparison.ipynb) | Original seven-model comparison, size effects, paired changes and failure galleries |
+| [09 · New images](notebooks/09_flag_new_images.ipynb) | Reference construction, individual checks and 35 unannotated examples |
+| [10 · Final results](notebooks/10_final_results.ipynb) | Expanded study, EB-Net, validation grid, test comparisons, calibration and review workload |
 
-## Getting started
+`src/` contains datasets, transforms, models, losses, training, metrics and Hydra recipes. `scripts/results/` supports the final analysis. `scripts/` also contains inference, QC and historical cross-validation tools. `tests/` holds the regression tests. Earlier exploratory notebooks 03–05, the EasyOCR notebooks and the incomplete root scale file remain in Git at `bd1b7fc`. [Data history](DATA_CHANGES.md) records corrections to the annotations and earlier calibration.
+
+The first release gave 497 usable photos (348/75/74) after excluding three segments shorter than 50 px. Six original photos were redigitized, including those three. The expanded release adds 304 photos. Keep the CSV order intact for the seed-42 split of 563/121/120. Each refit has disjoint splits, but 64 expanded test photos appeared in the original experiments. We compared the initial heatmap with the linear model on test before running the validation grid. The results cannot establish performance on a new collection.
+
+Validation selected an ImageNet ResNet-34 with geometry augmentation, 384 × 384 RGB input and two 96 × 96 heatmaps. The winning run used Gaussian σ = 1 cell, AdamW at 0.0003 with weight decay 0.0001, batch size 8, 70 updates per epoch and seed 1. Epoch 29 gave 0.0287 mm validation MAE. The trainer selected checkpoints by equally weighting batches, including the final one-photo batch. We kept those checkpoints and weighted photos equally in the comparisons. The earlier σ = 2 model had nearly identical test MAE. The stored Apple M2 timing of 86.61 ms/image is for that earlier model’s forward pass only.
+
+## Run the analysis
+
+Run commands from the repository root. We used Python 3.9.6 on macOS with PyTorch 2.8.0, torchvision 0.23.0 and NumPy 1.26.4. The requirements files record the installed versions. Use an existing Jupyter frontend or VS Code with this Python kernel.
 
 ```bash
-python -m venv .venv
+python3.9 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-Open `notebooks/01_data_exploration.ipynb` in VS Code and select `.venv` as the Python kernel.
-
-Start with this notebook. Add scripts or a `src/` folder when code needs to be reused.
-
-## Training pipeline
-
-The `src/` folder, `train.py` and `inference.py` come from
-[pytorch_project_template](https://github.com/Blinorot/pytorch_project_template)
-(the recommended template for CS-433). Configuration uses Hydra (`src/configs/`).
-
-```text
-├── train.py / inference.py      # Entry points
-└── src/
-    ├── configs/                  # Hydra YAML configs (baseline.yaml = main config)
-    ├── datasets/                 # Dataset classes (return dicts)
-    ├── model/  loss/  metrics/   # Network, loss, metrics
-    ├── transforms/               # Augmentations
-    ├── trainer/                  # Training/eval loop, checkpointing
-    ├── logger/                   # WandB / Comet ML writers
-    └── utils/
-```
-
-```bash
-pip install -r requirements.txt
-python train.py                         # runs the template's dummy example
-python train.py -cn=baseline trainer.n_epochs=5   # Hydra overrides
-```
-
-Checkpoints are saved in `saved/` (ignored by Git).
-
-### Option 2: Weber's length landmarks
-
-```bash
-python train.py -cn=ant_landmarks                    # train (checkpoints in saved/landmarks_resnet34/)
-python train.py -cn=ant_landmarks trainer.n_epochs=2 # quick check
-python inference.py -cn=inference_ant                # val/test predictions -> data/saved/ant_landmarks/<part>/predictions.csv
-```
-
-`AntLandmarkDataset` (`src/datasets/ant_landmarks.py`) reads `data/WL_digitalized.csv`, flips the R
-Y axis (origin bottom-left in R), orders points left-to-right, drops 3 broken annotations
-(WL < 50 px) and makes a fixed 70/15/15 split (348/75/74 images). Metrics are in mm using the
-manually digitalized scale bar: `WL_MAE_mm`, `WL_MAPE`, `landmark_err_px`.
-
-### Deeper landmark head and geometric augmentation
-
-The new opt-in experiment keeps the pretrained ResNet34 backbone and adds a
-256 → 128 → 4 regression head with LayerNorm, GELU and dropout (0.3).
-Training uses the existing color jitter plus horizontal flips (probability 0.5)
-and translations up to 5% of the input dimensions. Images and landmarks move
-together; flipped points are reordered left-to-right. Translations that would
-remove a landmark are rejected. These transforms preserve physical length,
-so the existing pixel/mm metrics remain valid even for non-square originals.
-Validation and test images receive only the existing resize and normalization.
-
-```bash
-# Combined experiment
-python train.py -cn=ant_landmarks_augmented
-# Deeper head alone (existing color jitter remains)
-python train.py -cn=ant_landmarks_augmented datasets.train.joint_transform=null writer.run_name=landmarks_mlp
-# Geometric augmentation alone
-python train.py -cn=ant_landmarks_augmented model=landmark_resnet writer.run_name=landmarks_geometry
-# Original baseline
-python train.py -cn=ant_landmarks
-# Evaluate the combined experiment
-python inference.py -cn=inference_ant_augmented
-```
-
-Compare validation `WL_MAE_mm`, `WL_MAPE` and `landmark_err_px` across these runs
-using the same split and training seed; reserve test results for the final
-choice. Increased capacity is an experiment, not a guarantee of better accuracy.
-The baseline config and its checkpoint format are unchanged. For ablation
-inference, set the matching `model`, checkpoint path and output `save_path`.
-
-Run the focused regression tests with:
-
-```bash
+python -m pip install -r requirements.txt
+python scripts/finalize_scale.py
 python -m unittest discover -s tests -v
 ```
 
-### Alternative backbone notebook
+The scale check works with the tracked CSVs alone. It replays all 3,542 stored widths and OCR strings against the training vocabulary and checks the decisions by filename. It accepts 3,505 catalogue photos and 797 of 804 annotated photos. All 797 accepted legends agree with the annotations, but six calibrations differ by over 10%. Tests that depend on local images or historical folds can skip when those files are absent.
 
-Open `notebooks/04_efficientnet_comparison.ipynb` for an EfficientNet-B0 experiment
-and a paired validation comparison against ResNet34. Training and inference are
-explicit toggles; the default notebook only checks the architecture and reads
-available results. The experiment changes only the backbone, retaining the
-baseline linear head, 384-pixel input, color jitter and training configuration.
+### Local inputs
 
-```bash
-python train.py -cn=ant_landmarks_efficientnet
-python inference.py -cn=inference_ant_efficientnet
-```
+Request the image collection from the lab and the run folders from the project team through the agreed data-sharing channel. Keep the original filenames. Only load trusted team checkpoints, since the experiment loaders read complete PyTorch checkpoint objects. There is no public bundle of images or weights in this repository.
 
-### Automatic image scales in baseline inference
+- **Tracked data.** `data/mor_dig.csv` is the catalogue. `WL_digitalized_new.csv` contains the ordered digitizations and `original_500` membership. `WL_comparison_errors_150.csv` records repeat measurements. `scale_auto.csv` is the current export from `bd1b7fc`, `scale_auto_old.csv` the previous reference and `heatmap_grid.csv` the 18-run summary. All are under `data/`.
+- **Images.** Put 3,542 JPG files under `data/images/original/` and same-stem PNG masks under `data/images/mask/`. Notebook 01 also displays optional overlays in `visualize/` or `vizualize/`. `digitalize.R` records the original click protocol. Preserve the lab files locally.
+- **Validation exports.** For every export below, place `predictions.csv` at `data/saved/<export>/val/predictions.csv`. Notebook 10 also reads `data/saved/final804_cpu_ms.csv`.
+- **Training runs.** A run directory is `saved/<run>/`. The selected run is `grid804_lr0.0003_s1_wd0.0001`. Its `config.yaml` and `model_best.pth` suffice for landmark inference with the images and annotations.
 
-Run the **root** `02_extract_scale.ipynb` (the notebook under `notebooks/` is an
-early stub) to create `data/scale_auto.csv`. Its optional dependencies are in
-`requirements-scale.txt`; install them after `requirements.txt`. Extraction runs
-on original-resolution images and caches OCR results. It is not repeated during
-training or inference.
-
-Baseline and alternative landmark inference now read this export when present.
-Existing `pred_wl_mm` and ground truth keep the manual scale, while additional
-`auto_px_per_mm`, `auto_scale_status`, `pred_wl_mm_auto` and `abs_err_mm_auto`
-columns report the combined landmark + scale-extraction pipeline. Missing,
-flagged, non-finite and non-positive scales do not produce automatic mm values;
-there is no manual fallback. A missing CSV produces an explicit notice and
-unavailable automatic results. Set `inferencer.auto_scale_path=null` to disable
-this additional evaluation, or set another CSV path to use a different export.
-
-The inference summary includes automatic-scale coverage, accepted/evaluated
-counts, MAE/MAPE, and manual-scale errors on the same evaluated subset. Section 6
-of `notebooks/03_review_predictions.ipynb` also applies the export to existing
-baseline predictions without retraining.
-
-Using extracted scales for final pixel-to-mm conversion makes sense. Replacing
-manual training targets with OCR-derived scales would introduce measurement
-errors. Keep manual references for training and evaluate the automatic pipeline
-separately. Current detector rules were tuned on all annotated images, including
-the later validation/test split: its scores are exploratory until rules are
-frozen using training data only. Accepted OCR can still have an incorrect bar
-length, so report coverage and inspect large errors.
-
-### Out-of-fold predictions
-
-Out-of-fold predictions of the 5-fold CV runs (`saved/cv_resnet34_s1_f0..f4`) give
-every train+val image (423) exactly one prediction from the fold model that held
-it out. The fixed test part (74 images) is in no fold and is not predicted:
-
-```bash
-python scripts/predict_oof.py --runs cv_resnet34_s1 --out-name cv_resnet34_oof
-```
-
-Each fold's model is built from its run's `config.yaml` (any architecture), and
-the fold split is rebuilt by `AntLandmarkDataset` from the same config and checked
-against the fold size recorded in `info.log`. `--runs` selects the CV runs
-(default `cv_resnet34_s1`), e.g. `--runs cv_heatmap_s1 --out-name cv_heatmap_oof`.
-
-Cross-validation folds come from the dataset itself: set `n_folds` and `fold` on
-the train and val datasets (`datasets.train.n_folds=5 datasets.val.n_folds=5
-datasets.train.fold=K datasets.val.fold=K`). The folds are WL-stratified over the
-fixed train+val pool (85/85/84/85/84 images); the fixed test part never enters a
-fold. Runs saved before this change store the same folds as `cv_folds`/`cv_fold`.
-
-#### Images without landmark annotations
-
-`scripts/predict_unlabeled.py` predicts the 3042 `mor_dig.csv` images that are
-not in `WL_digitalized.csv` with all five CV models. The prediction is the
-coordinate-wise median of the fold points. `fold_spread_px` is the mean distance
-from the fold points to that median, so it measures model disagreement. Lengths
-are converted to mm with `data/scale_auto.csv`, but only for accepted, finite,
-positive scales (`src/utils/auto_scale.py`). Other images get
-`scale_status = no_scale` and no mm values.
-
-```bash
-python scripts/predict_unlabeled.py        # -> outputs/analysis/unlabeled_cv_ensemble/val_errors.csv
-
-# same with the heatmap CV models
-python scripts/predict_unlabeled.py --runs cv_heatmap_s1 --out-name unlabeled_cv_heatmap_ensemble
-```
-
-`show_landmarks.py` draws only the prediction when `true_*` is empty, adds fold
-points as small dots and shows `mor_dig.WL` in the title.
-
-### Flagging images that are not in mor_dig.csv
-
-`scripts/flag_new_images.py` flags predictions for images that have no
-`mor_dig.csv` row. It does not use the image's own WL or TL. Each prediction is
-compared with reference tables built once from `mor_dig.csv` and the WL
-annotations. It uses the genus reference when the genus is known and has at
-least 5 reference rows, and the global reference otherwise. Every check records
-the level it used in `check_<X>_level`.
-
-```bash
-# 1. once: outputs/analysis/flag_references/ (references.csv, body_lengths.csv,
-#    model_<runs>.csv for checks D and E, from 500 unannotated mor_dig images)
-python scripts/flag_new_images.py build-references --runs cv_heatmap_s1
-
-# 2. a folder of images, optionally with a CSV: image, genus or species, px_per_mm
-python scripts/flag_new_images.py flag --images-dir path/to/images \
-    --csv path/to/meta.csv --out-name new_batch   # -> outputs/analysis/new_batch/flags.csv
-```
-
-Relative paths are relative to the repository root. Genus names are normalized
-(`" camponotus "` becomes `Camponotus`). `build-references --exclude-list
-file.csv` (a CSV with an `image` column) leaves those images out of every
-reference, including the pool of the model reference, so that images of
-`mor_dig.csv` can be flagged as if they were new. The demo of notebook 09 does
-this with `scripts/demo_images.txt`.
-
-- **A, WL vs genus range:** robust z of log(predicted WL in mm) against the
-  mor_dig WL of the genus. It needs `px_per_mm`. A predicted WL more than 5 times,
-  or less than 0.3 times, the genus median marks a `scale_error` candidate. An
-  image whose genus is unknown, or has fewer than 5 rows, gets no candidate: the
-  global WL range is too wide to tell a wrong scale from an unusual ant.
-- **B, WL / body length:** predicted WL px divided by body length px, against
-  the same ratio on annotated images. Body length is the extent of the ant along
-  its main axis. It comes from `data/images/mask/<name>.png` (head, mesosoma and
-  gaster) when a mask exists. Otherwise it comes from a simple foreground
-  segmentation: the oriented box of the largest blob. That box includes legs and
-  the mount, so it has its own reference. The foreground segmentation fails on
-  about 13% of the annotated images, which leaves B unscored for them.
-- **D, fold spread:** fold spread divided by the image diagonal, against the
-  same models on unannotated reference images. If a run has no model
-  reference, D uses the batch itself (at least 20 images).
-- **E, heatmap models only:** low peak confidence (softmax probability of the
-  heatmap peak), or a prediction that changes when the image is mirrored. The
-  flip test runs only for models trained with horizontal flips
-  (`cv_heatmap_aug_s1`). Models trained without flips fail on mirrored ants:
-  their median flip distance is 8.8% of the diagonal for `cv_heatmap_s1`,
-  against 0.6% for `cv_heatmap_aug_s1`.
-
-`flag_level` combines the checks: `high` when 2 or more checks fire, `review`
-when exactly 1 fires, `ok` when none does. `scale_error` takes priority: it needs
-the A ratio out of range while the pixel checks are clean: no B flag (WL/body
-is in pixels, so a wrong scale cannot trigger it) and no D or E flag. Summaries count it separately from `high` and
-`review`.
-
-**Validation** (`scripts/validate_flag_new_images.py`) runs the checks on the
-423 annotated out-of-fold images as if they were new. Each fold is predicted by
-the model that did not see it, and the references are rebuilt without that
-fold. The genus and the annotated scale are passed as metadata. Check D needs
-5 models per image, so it is not available here. Results are in
-`outputs/analysis/flag_new_validation_<oof>/summary.md`. "Flagged" means
-`high` or `review`; `scale_error` was 0 on all three models.
-
-| CV runs | OOF WL MAE / MAPE | flagged (mask) | error > 10% flagged | error > 20% flagged | flagged with error < 5% | E fired (flip part) |
-|---|---|---|---|---|---|---|
-| `cv_heatmap_s1` | 0.0360 mm / 2.70% | 26 | 2 of 8 | none | 17 of 365 | 16 (off) |
-| `cv_heatmap_aug_s1` | 0.0362 mm / 2.76% | 37 | 2 of 6 | none | 24 of 351 | 28 (4) |
-| `cv_resnet34_s1` | 0.0714 mm / 5.23% | 10 | 3 of 55 | 0 of 6 | 4 of 249 | n/a |
-
-A check C (angle and midpoint of the segment against the genus) was tried and
-removed: without ground truth it fired alone on 20–26 mostly correct images per
-model, and even alongside another check it raised predictions with WL errors
-below 0.5% to `high`.
-
-`cv_heatmap_aug_s1` is the only run whose E includes flip consistency. E fires
-on 28 images. Both of the run's flagged images with error > 10% come from E:
-the 17.1% one through the flip test, the 11.0% one through low confidence. The 4
-flip flags all have errors of 6.7–17.1%, while the OOF median error is about 2%.
-The flip test is few but precise flags. Low confidence alone is noisier. The
-pipeline flags many good images and misses the worst ResNet-34 failures. On
-those images the true WL / body ratio is itself unusual for the genus, so a
-wrong prediction moves the ratio toward the genus median rather than away from
-it. Read the flags of new images as a list of images to review, not as an error
-detector.
-
-```bash
-python scripts/validate_flag_new_images.py --oof cv_heatmap_oof --runs cv_heatmap_s1
-python scripts/validate_flag_new_images.py --oof cv_resnet34_oof --runs cv_resnet34_s1
-python scripts/validate_flag_new_images.py --oof cv_heatmap_aug_oof --runs cv_heatmap_aug_s1
-```
-
-### ResNet34 spatial heatmap experiment
-
-The heatmap head predicts a 96 × 96 grid for each of the two Weber’s length
-endpoints. Training uses spatial cross entropy with Gaussian targets centered
-on the existing annotations (standard deviation 2 grid cells). Inference takes
-the peak of each map and uses the existing pixel and millimetre conversions.
-The experiment inherits the baseline split, ImageNet initialization, 384-pixel
-input, color jitter, optimizer and validation checkpoint criterion.
-
-From the project environment, train and evaluate on the validation split:
-
-```bash
-python train.py -cn=ant_landmarks_heatmap '~datasets.test'
-python inference.py -cn=inference_ant_heatmap inferencer.trusted_checkpoint=true '~datasets.test'
-```
-
-The inference command loads the checkpoint you just trained. Predictions are
-written to `data/saved/comparison_heatmap/val/predictions.csv`. The main tables and plots in
-`notebooks/05_comparaison_simple.ipynb` include the heatmap head as the third
-ResNet34 variant and compare the available models on the
-same specimens using manual-scale WL MAE, WL MAPE and endpoint error.
-
-### ResNet34 heatmap with geometric augmentation
-
-This fourth ResNet34 run adds joint horizontal flips and translations to the
-heatmap training pipeline. The model, heatmap loss and validation split match
-the original heatmap experiment. Train from the project root and then export
-the validation predictions using the checkpoint from that run:
-
-```bash
-python train.py -cn=ant_landmarks_heatmap_augmented '~datasets.test'
-python inference.py -cn=inference_ant_heatmap_augmented inferencer.trusted_checkpoint=true '~datasets.test'
-```
-
-Open `notebooks/06_resnet34_comparison.ipynb` for the four-model comparison.
-
-For the comparison including both EfficientNet-B0 variants and the mean-landmark
-baseline, see `notebooks/07_all_models_comparison.ipynb`. It includes validation
-rankings, paired model comparisons and each model's best and worst specimens.
-
-### Heatmap model: 5-fold CV and final test
-
-The heatmap model (`-cn=ant_landmarks_heatmap`) was cross-validated on the same
-five folds and with the same settings as ResNet34 (seed 1, 40 epochs × 43
-iterations, early stop 10); only the model and loss differ:
-
-```bash
-bash scripts/queues/cv_heatmap_s1.sh             # saved/cv_heatmap_s1_f0..f4, ~10 min per fold
-python scripts/predict_oof.py --runs cv_heatmap_s1 --out-name cv_heatmap_oof
-```
-
-The held-out test part was then evaluated **once**, on the two models trained on
-the fixed 70/15/15 split (`landmarks_resnet34_s1` and `landmarks_heatmap_s1`,
-seed 1). The script refuses to overwrite existing results:
-
-```bash
-python train.py -cn=ant_landmarks_heatmap writer.run_name=landmarks_heatmap_s1 \
-    trainer.seed=1 trainer.save_period=1000 '~datasets.test'
-python scripts/evaluate_test.py   # -> outputs/analysis/test_final/
-```
-
-| | ResNet34 | Heatmap |
+| Analysis | Validation exports | Additional run files |
 |---|---|---|
-| 5-fold CV, OOF (423): WL MAE (mm) / MAPE / endpoint error (px) | 0.0714 / 5.23% / 27.4 | **0.0360 / 2.70% / 11.4** |
-| Test (74): WL MAE (mm) / MAPE / endpoint error (px) | 0.0517 / 4.94% / 42.5 | **0.0400 / 3.91% / 19.4** |
+| 06 and 07 | `mean_landmarks`, `comparison_baseline40`, `comparison_augmented`, `comparison_heatmap`, `comparison_heatmap_augmented`, `comparison_efficientnet`, `comparison_efficientnet_augmented` | Original `data/WL_digitalized.csv` and `info.log` for `baseline_40epochs`, `landmarks_mlp_augmented`, `landmarks_resnet34_heatmap`, `landmarks_resnet34_heatmap_augmented`, `landmarks_efficientnet_b0`, `landmarks_efficientnet_b0_augmented` |
+| 09 | `final804_heatmap_augmented` | Selected run config and weights |
+| 10, historical table | The seven original exports above plus `baseline_review` and `wl_weight_005` | Original fold summaries are quoted from the archive |
+| 10, expanded study | `final804_mean`, all nine runs below and the selected run | Nine configs and logs, CPU timing CSV, configs and weights for the selected run, `final804_linear` and `final804_heatmap_augmented` |
 
-On the test images, the paired heatmap − ResNet34 endpoint error is −23.1 px
-(bootstrap 95% CI [−32.0, −12.2]). The WL MAE difference is −0.0117 mm, but its
-CI [−0.0246, +0.0011] includes zero. Of the four clear ResNet34 failures, two are
-fixed, Melophorus drops from 46% to 10% error and Aenictus remains wrong (19%
-too short). The log of results is `outputs/experiments.md`.
+The nine run names use the prefix `final804_` followed by `linear`, `wl005`, `augmented`, `heatmap`, `heatmap_augmented`, `efficientnet`, `efficientnet_augmented`, `ebnet_full` or `ebnet`. The historical fold checks additionally require `saved/cv_resnet34_s1_f0` through `f4` and `outputs/analysis/cv_resnet34_oof/val_errors.csv`.
 
-### Mean-landmark baseline
+### Regenerate measurements and review decisions
 
-Run `python mean_landmark_baseline.py` to fit the four mean endpoint coordinates
-on the unaugmented training split and export validation predictions to
-`data/saved/mean_landmarks/val/predictions.csv`. The coordinates are fractions
-of image width and height. Every specimen gets the same relative endpoints,
-converted to millimetres using its original dimensions and manual scale.
+Run notebook 10 from the top in a fresh kernel. It reads the saved validation endpoints, logs, CPU benchmarks and grid. It recomputes the mean baseline, calibration comparisons, test predictions, mirrored predictions, mask measurements, reference tables, flags, confidence intervals and figures. It runs independently of notebooks 01–09. The earlier notebooks can be executed separately. Notebook 02 defaults to replay.
 
-## Final results on the expanded annotations (notebook 10)
+Notebook 10 ignores old automatic columns in the validation inputs and writes refreshed copies under `outputs/final/validation/`. The other outputs in `outputs/final/` include `references.csv`, model reference statistics and IDs, `flags.csv`, `previous_scale_flags.csv`, `workload.csv`, `performance.csv` and `examples.csv`. Both flag files use the current rules. The comparison with the old position check used the historical code at `dcbcc3b`.
 
-`data/WL_digitalized_new.csv` holds the 804 usable digitizations: the original 500
-(`original_500 = True`) plus 304 new specimens, with a few earlier clicks revised.
-All final runs use it with the same seed-42 70/15/15 split (563 / 121 / 120).
-
-[`10_final_results.ipynb`](notebooks/10_final_results.ipynb) includes the
-figures, tables and interpretation needed to read the report on its own.
-No earlier notebook needs to run. To recompute the results, keep the project
-modules, original photos, masks, data tables and historical exports described
-below. If the final predictions, logs or checkpoints are missing, rebuild them
-with the queue below. Training takes several hours on a laptop. The queue
-skips training for recipes with a `saved/final804_*/TRAINED` marker.
+To rerun the selected landmark model alone, including conversion with the committed scales, use
 
 ```bash
-pip install -r requirements.txt -r requirements-scale.txt   # the notebook imports OpenCV
-bash scripts/queues/final804.sh
+python inference.py inferencer.trusted_checkpoint=true inferencer.device=cpu \
+  dataloader.num_workers=0 dataloader.persistent_workers=false
 ```
 
-The queue trains nine CNN recipes without the test split (`'~datasets.test'`),
-exports their validation predictions to `data/saved/final804_<recipe>/`, fits the
-mean-landmark baseline (`data/saved/final804_mean/`) and times each checkpoint on
-the CPU (`data/saved/final804_cpu_ms.csv`, with the machine's name). Then use
-Restart & Run All once the selected grid checkpoint described below is also
-available. Section 5 reproduces the original test comparison with the linear
-and augmented heatmap models.
+This saves `data/saved/final_measurements/{val,test}/predictions.csv`. The columns `pred_wl_mm` and `pred_wl_mm_auto` use manual and automatic calibration respectively. The separate QC output uses `pred_wl_mm` for the supplied scale and `accepted_wl_mm` for the screened result.
 
-Section 4 compares two runs of [EB-Net (Le et al., 2020)](https://hal.inrae.fr/hal-03319822)
-on the same validation photographs. The [original network](https://github.com/linhlevandlu/CNN_Beetles_Landmarks/blob/master/cnnmodel.py)
-uses grayscale images of height 192 and width 256 (`final804_ebnet_full`).
-`final804_ebnet` halves both dimensions to reduce the size of the first dense layer.
-Both runs start from random weights and regress the two Weber endpoints.
-The queue uses `ant_landmarks_ebnet` for training and `inference_ant_ebnet` for
-prediction. The smaller run overrides `model.input_size=[96,128]` for both steps.
-EB-Net saves inference weights in `model_best.pth` without optimizer buffers.
+### Fresh scales and new photographs
 
-### Validation grid for ResNet-34 heatmaps with geometry
-
-Section 5 of the results notebook reads the 18 scores in
-[`data/heatmap_grid.csv`](data/heatmap_grid.csv). To reproduce the search,
-run these commands from the project root with the environment activated.
+Live extraction needs the trained `saved/scale_yolov8n/weights/best.pt`, the optional packages and the PaddleOCR English models for ONNX Runtime. First use may download OCR weights. These weights are separate from the landmark model. For the detector curves and legend study in 02, supply `saved/scale_yolov8n/results.csv` and `data/saved/scale_yolo/legend_geometry_train.csv` respectively. The latter can be rebuilt with `RUN_LEGEND_ANALYSIS`.
 
 ```bash
-bash scripts/queues/heatmap_grid.sh
-python -m scripts.results.tuning
+python -m pip install -r requirements-scale.txt
+python scripts/extract_scale.py path/to/photos --out-dir outputs/new_scales
 ```
 
-The queue varies the initial AdamW learning rate (0.0001, 0.0003, 0.001),
-Gaussian target width (1, 2, 3 heatmap cells) and weight decay (0.00001,
-0.0001). It reuses `final804_heatmap_augmented` at its original settings and
-skips completed runs. Each new run trains from ImageNet initialization with
-the same seed, 563 training photos and 121 validation photos. The scoring
-script checks that the remaining settings match and recomputes metrics from
-the exported validation predictions. The search took place after the original
-test comparison.
+The same functions in [scale_yolo.py](src/utils/scale_yolo.py) power notebook 02. Set `RUN_LIVE=True` for validation, then enable `RUN_TEST` or `RUN_EXPORT` for fresh test or catalogue readings. Leave `RUN_TRAINING=False`. The command writes a resumable raw CSV and `calibration.csv` in the chosen directory. Use a new directory when replacing OCR weights. For the catalogue, run on `data/images/original`, verify the candidate with `python scripts/finalize_scale.py --scales outputs/new_scales/calibration.csv` and review differences before replacing the team export and rerunning 09 and 10.
 
-Sections 6–9 use the checkpoint with the lowest per-image validation MAE.
-For the archived grid this is `grid804_lr0.0003_s1_wd0.0001`, epoch 29
-(σ = 1 cell). Re-execution needs its validation predictions under
-`data/saved/` and its config and weights under `saved/`. The notebook
-recalibrates the heatmap checks on 64 separate photos and flags 121 validation,
-120 test and 35 unannotated demo photos. The final test audit reuses a
-previously examined split and cannot independently confirm the tuning gain.
-
-### Results helpers and data
-
-The notebook uses [analysis.py](scripts/results/analysis.py) for scores and
-paired comparisons, [plots.py](scripts/results/plots.py) for figures and
-[review.py](scripts/results/review.py) for scale calibration and flagging.
-Section 5 also reads the older exports listed in `historical_scores()`
-(`data/saved/comparison_*`, `mean_landmarks`, `wl_weight_005`,
-`baseline_review`), which come from the original 500-annotation runs above.
-
-The supplied `data/scale_auto.csv` contains the automatic scales and archived
-OCR readings used in the report. After a change
-to the legend parser in `src/utils/scale_detection.py`, refresh the export from its
-cached OCR text without rerunning OCR:
+After running 10, use its frozen references for a new batch with same-stem PNG masks. Add a `genus` or `species` column to the calibration CSV if known. Only images listed in the CSV are processed. Use unique stems.
 
 ```bash
-python scripts/finalize_scale.py
+python scripts/flag_new_images.py flag --runs grid804_lr0.0003_s1_wd0.0001 \
+  --images-dir path/to/photos --masks-dir path/to/masks \
+  --csv outputs/new_scales/calibration.csv --ref-dir outputs/final \
+  --device cpu --out-name new_batch
 ```
+
+[flag_new_images.py](scripts/flag_new_images.py) checks log WL (A), WL relative to body extent (B), and heatmap peaks and flip agreement (E). Small or unknown genera use pooled references. Fold spread (D) requires an ensemble. The team removed the angle and position check (C). The final references use training masks and 64 separate unannotated images for model scores. Missing masks leave B unavailable with these references. The script also supports separate foreground-box references via `build-references` for other applications. Those estimates were outside this evaluation.
+
+Read `outputs/analysis/new_batch/flags.csv`. Use `needs_review` to route missing scales, alarms and incomplete scores to a person. Check the printed bar, endpoints and mask before accepting those lengths. An `ok` alarm level alone does not imply a complete measurement.
+
+## Training and historical experiments
+
+Existing results can be evaluated without training. For a separate repeat, `python train.py` uses the selected recipe on expanded train and validation only. Choose an unused `writer.run_name`. ImageNet initialization may require a download. Inspect the effective defaults with `python train.py --cfg job --resolve` or `python inference.py --cfg job --resolve`.
+
+The original recipes remain under `src/configs/`. In a separate experiment directory, `bash scripts/queues/final804.sh` fits the initial models, exports validation predictions and benchmarks them. `bash scripts/queues/heatmap_grid.sh` adds 17 trials. With all logs, configs, `TRAINED` markers and validation exports present, `python -m scripts.results.tuning` rebuilds `data/heatmap_grid.csv`. These queues can reuse or write run artifacts. The `cv_*` queues, `predict_oof.py`, `validate_flag_new_images.py` and the standalone `evaluate_test.py` command belong to the earlier split.
+
+## Methods
+
+We used [ResNet](https://arxiv.org/abs/1512.03385), [EfficientNet](https://proceedings.mlr.press/v97/tan19a.html) and [EB-Net](https://doi.org/10.1016/j.ecoinf.2020.101175) ([original implementation](https://github.com/linhlevandlu/CNN_Beetles_Landmarks)). The heatmap head follows the upsampling approach in [Simple Baselines](https://arxiv.org/abs/1804.06208) with our spatial cross-entropy objective. Other references include [AdamW](https://arxiv.org/abs/1711.05101), [YOLOv8](https://docs.ultralytics.com/models/yolov8/) and [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR). The training infrastructure was adapted from the [PyTorch project template](https://github.com/Blinorot/pytorch_project_template).

@@ -1,51 +1,58 @@
-"""Recompute data/scale_auto.csv from its cached OCR text, without rerunning OCR.
-
-Notebook 02 detects the bar and reads the legend once (slow). This script repeats only its
-last step (parse the legend, accept values seen in the original 500 manual annotations of the same
-source, as Notebook 02 did),
-so a fix to parse_mm reaches the export:
-
-    python scripts/finalize_scale.py
-"""
+"""Verify the YOLO catalogue export or finalize stored bar lengths and PaddleOCR text."""
 
 import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-ROOT_PATH = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT_PATH))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
-from src.utils.scale_detection import finalize  # noqa: E402
+from src.datasets.ant_landmarks import split_indices
+from src.utils.scale_yolo import COLUMNS, finalize, legend_rules
 
-COLUMNS = ["image", "len_px", "legend_raw", "scale_mm", "check", "px_per_mm", "source"]
+
+def training_rows(labels):
+    """The expanded CSV contains all 804 usable rows, in split order before shuffling."""
+    wl = np.hypot(labels.X2_WL - labels.X1_WL, labels.Y2_WL - labels.Y1_WL)
+    bar = np.hypot(labels.X2_scale - labels.X1_scale, labels.Y2_scale - labels.Y1_scale)
+    if (
+        len(labels) != 804
+        or labels.image.nunique() != 804
+        or not (wl.ge(50) & bar.gt(0) & labels.scale.gt(0)).all()
+    ):
+        raise ValueError("Expected the complete expanded annotation file")
+    order, bounds = split_indices(len(labels))
+    return labels.iloc[order[slice(*bounds["train"])]]
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--scales", default="data/scale_auto.csv")
-    parser.add_argument("--annotations", default="data/WL_digitalized_new.csv")
-    args = parser.parse_args(argv)
+def verify_export(table, labels, catalogue):
+    """Check every cached decision by filename, without detecting bars or running OCR."""
+    if set(table.image) != set(catalogue.image + ".jpg"):
+        raise ValueError("Scale export and catalogue image IDs differ")
+    replay = finalize(table, *legend_rules(training_rows(labels)))
+    pd.testing.assert_frame_equal(replay, table[COLUMNS], check_dtype=False, rtol=1e-10)
+    return replay
 
-    path = ROOT_PATH / args.scales
-    old = pd.read_csv(path)
-    annotations = pd.read_csv(ROOT_PATH / args.annotations)
-    annotations = annotations[
-        annotations.original_500
-    ]  # the legend values Notebook 02 accepted
-    new = finalize(old[["image", "len_px", "legend_raw"]], annotations)
-    newline = (
-        "\r\n" if b"\r\n" in path.read_bytes()[:4096] else "\n"
-    )  # keep the file's line endings
-    new[COLUMNS].to_csv(path, index=False, lineterminator=newline)
 
-    changed = old.set_index("image")[["scale_mm", "check"]].compare(
-        new.set_index("image")[["scale_mm", "check"]]
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scales", type=Path, default=ROOT / "data/scale_auto.csv")
+    parser.add_argument(
+        "--out", type=Path, help="Write a separate candidate CSV instead of verifying"
     )
-    print(
-        f"{len(changed)} of {len(new)} rows changed; {int((~new.check).sum())} scales accepted. Saved {path}"
-    )
+    args = parser.parse_args()
+    labels = pd.read_csv(ROOT / "data/WL_digitalized_new.csv")
+    raw = pd.read_csv(args.scales)
+    if args.out:
+        result = finalize(raw, *legend_rules(training_rows(labels)))
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        result.to_csv(args.out, index=False, mode="x")
+    else:
+        result = verify_export(raw, labels, pd.read_csv(ROOT / "data/mor_dig.csv"))
+    print(f"Stored readings: {(~result.check).sum()}/{len(result)} accepted")
 
 
 if __name__ == "__main__":

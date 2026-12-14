@@ -18,6 +18,7 @@
 #     python scripts/predict_unlabeled.py --runs cv_heatmap_aug_s1 --out-name unlabeled_cv_heatmap_aug_ensemble
 cd "$(dirname "$0")/../.." || exit 1
 PYTHON=${PYTHON:-.venv/bin/python}
+mkdir -p outputs/logs
 FOLDS=${*:-0 1 2 3 4}
 for k in $FOLDS; do
   run=cv_heatmap_aug_s1_f$k

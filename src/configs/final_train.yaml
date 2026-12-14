@@ -1,0 +1,13 @@
+# Validation-selected recipe. Use a new run directory for a repeat.
+defaults:
+  - ant_landmarks_heatmap_augmented
+  - override datasets: expanded_train
+  - _self_
+loss_function:
+  sigma: 1
+writer:
+  run_name: repeat804_heatmap_augmented
+  mode: disabled
+trainer:
+  epoch_len: 70
+  save_period: 1000

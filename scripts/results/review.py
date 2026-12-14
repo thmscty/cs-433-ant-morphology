@@ -1,7 +1,5 @@
 """Scale reading and review decisions for the selected heatmap in notebook 10."""
 
-from functools import partial
-
 import numpy as np
 import pandas as pd
 import torch
@@ -9,6 +7,7 @@ from hydra.utils import instantiate
 from omegaconf import OmegaConf
 
 from scripts import flag_new_images as qc
+from scripts.evaluate_test import bootstrap_ci
 from scripts.predict_oof import load_fold_model
 from scripts.results.analysis import (
     ANNOTATIONS,
@@ -20,9 +19,17 @@ from scripts.results.analysis import (
 from src.datasets.ant_landmarks import load_image
 from src.utils.auto_scale import add_auto_scale, auto_scale_metrics
 from src.utils.io_utils import ROOT_PATH
-from src.utils.scale_detection import detect_bar, legend_text, parse_mm, source_of
 
 LEVELS = ["ok", "review", "high", "scale_error"]
+
+
+def export_validation(predictions, scales):
+    """Rebuild physical measurements separately from the original validation files."""
+    folder = ROOT_PATH / "outputs/final/validation"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, frame in predictions.items():
+        paired = add_auto_scale(frame.reset_index(), scales)
+        paired.to_csv(folder / f"{name}.csv", index=False)
 
 
 def compare_scales(predictions, scales):
@@ -51,17 +58,19 @@ def masked_body(names):
     return qc.body_lengths(names, PHOTOS, DATA / "images/mask", mask_only=True)
 
 
-def screen(predictions, scales, *, species, data_ref, model_ref):
+def screen(predictions, scales, *, species, data_ref, model_ref, body=None):
     meta = add_auto_scale(predictions.assign(true_wl_mm=np.nan), scales)
     meta = meta[["image", "auto_px_per_mm"]].rename(
         columns={"auto_px_per_mm": "px_per_mm"}
     )
     meta["genus"] = meta.image.map(qc.image_key).map(species).map(qc.genus_of)
     settings = qc.parse_args(["flag", "--images-dir", str(PHOTOS)])
-    body = masked_body(predictions.image)
-    return qc.flag_table(
+    if body is None:
+        body = masked_body(predictions.image)
+    scored = qc.flag_table(
         predictions, meta, body, data_ref, model_ref, settings
     ).set_index("image")
+    return qc.review_decisions(scored)
 
 
 def prepare_review(run, morph, train_names, annotated):
@@ -88,24 +97,67 @@ def prepare_review(run, morph, train_names, annotated):
     )
     predictions = predict_photos(calibration, run)
     model_ref = qc.build_model_references(predictions, predictions["sizes"])
-    return (
-        partial(screen, species=morph.species, data_ref=refs, model_ref=model_ref),
-        extra,
+    return refs, model_ref, extra, calibration
+
+
+def screen_cohorts(run, morph, parts, labels, scales, previous):
+    """Change only the scale export between the two passes through the current rules."""
+    train, val, test = (
+        [r["image_name"] for r in parts[k]._index] for k in ("train", "val", "test")
     )
-
-
-def screen_cohorts(screen_images, run, scales, val_names, test_names, extra):
-    """Use one checkpoint for all screened photos, including the test split."""
-    names = list(val_names) + list(test_names) + list(extra)
+    refs, model_ref, extra, calibration = prepare_review(run, morph, train, labels)
+    names = sorted(val) + sorted(test) + extra
     assert len(names) == len(set(names))
     predictions = qc.prediction_table(names, predict_photos(names, run))
-    flagged = screen_images(predictions, scales)
-    flagged["cohort"] = np.select(
-        [flagged.index.isin(val_names), flagged.index.isin(test_names)],
-        ["Validation", "Test"],
-        default="Unannotated demo",
+    body = masked_body(names)
+    outputs = []
+    for table in [scales, previous]:
+        flagged = screen(
+            predictions,
+            table,
+            species=morph.species,
+            data_ref=refs,
+            model_ref=model_ref,
+            body=body,
+        )
+        flagged["cohort"] = np.select(
+            [flagged.index.isin(val), flagged.index.isin(test)],
+            ["Validation", "Test"],
+            default="Unannotated demo",
+        )
+        outputs.append(flagged)
+    # These exports are rebuilt each time. They are never inputs to the evaluation.
+    folder = ROOT_PATH / "outputs" / "final"
+    folder.mkdir(parents=True, exist_ok=True)
+    refs.to_csv(folder / qc.DATA_REF_FILE, index=False)
+    model_ref.to_csv(folder / f"model_{run.name}.csv", index=False)
+    pd.Series(calibration, name="image").to_csv(
+        folder / f"model_{run.name}_images.csv", index=False
     )
-    return flagged
+    for data, filename in zip(outputs, ["flags.csv", "previous_scale_flags.csv"]):
+        data.to_csv(folder / filename)
+    return outputs
+
+
+def workload(flagged):
+    """Union of missing calibration, an alarm and unavailable checks, by cohort."""
+    rows = {}
+    for name, group in flagged.groupby("cohort", sort=False):
+        missing = group.missing_scale
+        alarm = group.flag_level.isin(["review", "high", "scale_error"])
+        manual = missing | alarm | group.qc_unavailable
+        assert manual.equals(group.needs_review)
+        rows[name] = {
+            "Total": len(group),
+            "No scale": missing.sum(),
+            "QC flags": alarm.sum(),
+            "Both": (missing & alarm).sum(),
+            "QC incomplete only": (group.qc_unavailable & ~missing & ~alarm).sum(),
+            "Review": manual.sum(),
+            "Pass": (~manual).sum(),
+            "Pass (%)": 100 * (~manual).mean(),
+        }
+    return pd.DataFrame.from_dict(rows, orient="index")
 
 
 def pipeline_scores(flagged, truth):
@@ -118,14 +170,23 @@ def pipeline_scores(flagged, truth):
         "Manual scale · paired": manual[accepted],
         "Automatic scale · paired": data.pred_wl_mm[accepted],
     }
+    if "needs_review" in data:
+        estimates["Automatic · flagged"] = data.pred_wl_mm[
+            accepted & data.flag_level.ne("ok")
+        ]
+        estimates["Automatic · passed"] = data.pred_wl_mm[accepted & ~data.needs_review]
     rows = {}
     for label, pred in estimates.items():
         target = truth.wl_mm.loc[pred.index]
         error = (pred - target).abs()
+        low, high = bootstrap_ci(error) if len(error) else (np.nan, np.nan)
         rows[label] = {
             "Images": len(pred),
+            "95% low (mm)": low,
+            "95% high (mm)": high,
             "MAE (mm)": error.mean(),
             "MAPE (%)": (100 * error / target).mean(),
+            "P90 (%)": (100 * error / target).quantile(0.90),
             "Errors >10%": error.gt(0.1 * target).sum(),
         }
     return pd.DataFrame.from_dict(rows, orient="index")
@@ -185,41 +246,6 @@ def demo_predictions(run, photos):
     return qc.prediction_table(list(photos), pred), inputs[:, 0], maps.amax(1)
 
 
-def read_legends(photos, scales, originals):
-    """Use the local OCR engine when installed, otherwise parse the archived readings."""
-    try:
-        import easyocr
-
-        reader = easyocr.Reader(
-            ["en"], gpu=False, download_enabled=False, verbose=False
-        )
-    except (ImportError, FileNotFoundError):
-        reader = None
-    print("Legend source:", "live EasyOCR" if reader else "archived EasyOCR text")
-    allowed = originals.groupby(originals.image.map(source_of)).scale.apply(set)
-    cached = scales.set_index("image").legend_raw
-    rows = []
-    for name, image in photos.items():
-        source = source_of(name)
-        bar = detect_bar(image, source)
-        text = ""
-        if bar:
-            text = legend_text(image, bar, reader) if reader else cached.at[name]
-        mm = parse_mm(text)
-        accepted = bar is not None and mm in allowed.get(source, set(originals.scale))
-        rows.append(
-            dict(
-                image=name,
-                len_px=bar["len_px"] if bar else np.nan,
-                scale_mm=mm,
-                legend_raw=text,
-                check=not accepted,
-                px_per_mm=bar["len_px"] / mm if accepted else np.nan,
-            )
-        )
-    return pd.DataFrame(rows).set_index("image")
-
-
 def scale_coverage(scales):
     """Count all catalogue images, including missed bars and rejected OCR values."""
     group = scales.source.where(
@@ -231,16 +257,21 @@ def scale_coverage(scales):
     return table.sort_values("Images", ascending=False)
 
 
-def scale_audit(labels, scales):
+def scale_audit(labels, scales, groups=None):
     """Check bar localization and legend recognition separately on digitized images."""
     data = labels.merge(scales, on="image", how="left", validate="one_to_one")
     assert data.check.notna().all()
-    data["cohort"] = np.where(data.original_500, "Original 500", "Added 304")
+    if groups is None:
+        data["cohort"] = np.where(data.original_500, "Original 500", "Added 304")
+    else:
+        data["cohort"] = data.image.map(groups)
+        if data.cohort.isna().any():
+            raise ValueError("Incomplete split membership")
     manual_px = np.hypot(data.X2_scale - data.X1_scale, data.Y2_scale - data.Y1_scale)
     data["bias_px"] = data.len_px - manual_px
     data["error_pct"] = 100 * (data.px_per_mm / (manual_px / data.scale) - 1).abs()
     data["wrong_legend"] = ~np.isclose(data.scale_mm, data.scale)
-    return (
+    metrics = (
         data.loc[~data.check]
         .groupby("cohort")
         .agg(
@@ -248,12 +279,55 @@ def scale_audit(labels, scales):
             **{
                 "Wrong legend": ("wrong_legend", "sum"),
                 "Median bar bias (px)": ("bias_px", "median"),
+                "Mean error (%)": ("error_pct", "mean"),
                 "Median calibration error (%)": ("error_pct", "median"),
                 "Above 5%": ("error_pct", lambda values: values.gt(5).sum()),
                 "Above 10%": ("error_pct", lambda values: values.gt(10).sum()),
-            }
+            },
         )
     )
+
+    counts = data.groupby("cohort").size().rename("Total")
+    result = counts.to_frame().join(metrics)
+    for col in ["Accepted", "Wrong legend", "Above 5%", "Above 10%"]:
+        result[col] = result[col].fillna(0).astype(int)
+    result["Coverage (%)"] = 100 * result.Accepted / result.Total
+    return result
+
+
+def calibration_comparison(labels, parts, previous, current):
+    """Report coverage and disagreement on each method's own and shared samples."""
+    groups = {r["image_name"]: split for split, ds in parts.items() for r in ds._index}
+    paired = set(previous.loc[~previous.check, "image"]) & set(
+        current.loc[~current.check, "image"]
+    )
+    both = labels[labels.image.isin(paired)]
+    rows = {}
+    for name, table in [("Previous", previous), ("YOLO", current)]:
+        rows[name] = scale_audit(labels, table, groups)
+        rows[name + " · common"] = scale_audit(both, table, groups)
+    return pd.concat(rows, names=["Extractor", "Split"])
+
+
+def signal_audit(flagged, truth):
+    """Individual checks can overlap. Restrict WL errors to calibrated photographs."""
+    data = flagged.loc[truth.index]
+    pct = 100 * (data.pred_wl_mm / truth.wl_mm - 1).abs()
+    rows = {}
+    for name, column in [
+        ("A · length", "flag_A_wl_range"),
+        ("B · proportion", "flag_B_wl_body"),
+        ("E · peak", "flag_E_confidence"),
+        ("E · flip", "flag_E_flip"),
+    ]:
+        subset = pct[data[column]].dropna()
+        rows[name] = {
+            "Flags": data[column].sum(),
+            "Calibrated": len(subset),
+            "MAPE (%)": subset.mean(),
+            "Errors >10%": subset.gt(10).sum(),
+        }
+    return pd.DataFrame.from_dict(rows, orient="index")
 
 
 def review_counts(flagged):

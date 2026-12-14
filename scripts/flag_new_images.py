@@ -1,5 +1,5 @@
 """
-Outlier flags for images that are NOT in data/mor_dig.csv.
+Review predictions on new photographs against independent reference tables.
 
 The image's own mor_dig row (species, TL, WL) is not used. This script only
 needs the image and, optionally, its genus (or species) and
@@ -24,8 +24,8 @@ A  WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
    pred WL / reference median WL > 5 or < 0.3 marks a candidate scale_error.
 B  WL / body length: pred WL px / body length px against true WL px / body
    length px of the annotated images. The body length is the extent of the
-   ant along its main axis, from the segmentation mask (head + mesosoma +
-   gaster) when one exists, otherwise from a simple foreground segmentation
+   ant along its main axis, from all nonzero labels in the segmentation
+   mask when one exists, otherwise from a simple foreground segmentation
    (oriented bounding box of the largest foreground blob). The two sources
    have separate references because the foreground box includes legs,
    antennae and the mount. Works without a scale.
@@ -39,7 +39,7 @@ E  Heatmap models only: peak confidence (softmax probability of each
    mirrored image mapped back, / diagonal) too HIGH.
 
 Robust z = 0.6745 (x - median) / MAD, with MAD floored at
---mad-floor * |median|. A and B are two-sided; D, E are one-sided.
+--mad-floor * |median| except for A. A and B are two-sided; D, E are one-sided.
 flag_level: scale_error (A ratio beyond the limits against a genus-level
 reference while the pixel checks B, D, E are clean), high (>= 2 checks),
 review (1), ok (0).
@@ -93,21 +93,30 @@ def image_key(name):
 # ------------------------------------------------------------ body length
 
 
-def principal_extent(mask, max_points=20000, seed=0):
+def mask_axes(mask, max_points=20000, seed=0):
     """
-    Length (pixels) of a binary mask along its first principal axis: the
-    side of its oriented bounding box. NaN for fewer than 2 pixels.
+    Use the same sampled principal axes for measurement and plotting.
     """
     ys, xs = np.nonzero(np.asarray(mask))
     if len(xs) < 2:
-        return np.nan
+        return None
     pts = np.stack([xs, ys], axis=1).astype(float)
-    pts -= pts.mean(axis=0)
+    centre = pts.mean(axis=0)
+    pts -= centre
     sample = pts
     if len(pts) > max_points:
         idx = np.random.default_rng(seed).choice(len(pts), max_points, replace=False)
         sample = pts[idx]
     _, _, vt = np.linalg.svd(sample, full_matrices=False)
+    return pts, centre, vt
+
+
+def principal_extent(mask, max_points=20000, seed=0):
+    """Full mask extent (px) along the estimated first principal axis."""
+    axes = mask_axes(mask, max_points, seed)
+    if axes is None:
+        return np.nan
+    pts, _, vt = axes
     proj = pts @ vt[0]
     return float(proj.max() - proj.min())
 
@@ -662,7 +671,6 @@ def combine_new(df):
         for _, row in df[cols].iterrows()
     ]
     df["n_checks"] = df[cols].sum(axis=1)
-    df["flag_any"] = df["n_checks"] > 0
     pixels_ok = ~(
         df["flag_B_wl_body"] | df["flag_D_fold_spread"] | df["flag_E_heatmap"]
     )
@@ -675,7 +683,32 @@ def combine_new(df):
         ["scale_error", "high", "review"],
         "ok",
     )
+    df["flag_any"] = df.flag_level.ne("ok")
     return df
+
+
+def review_decisions(df, *, heatmap=True, flip=True):
+    """Keep missing inputs separate from statistical alarms. D needs multiple models."""
+    missing = ~np.isfinite(df.px_per_mm) | (df.px_per_mm <= 0)
+    unavailable = (
+        ~np.isfinite(df.z_wl_body)
+        | (~missing & ~np.isfinite(df.z_wl))
+        | ((df.n_models > 1) & ~np.isfinite(df.z_fold_spread))
+    )
+    if heatmap:
+        unavailable |= ~np.isfinite(df.z_confidence)
+        if flip:
+            unavailable |= ~np.isfinite(df.z_flip)
+    flagged = df.flag_level.isin(["review", "high", "scale_error"])
+    unavailable |= ~(flagged | df.flag_level.eq("ok")) | ~np.isfinite(df.pred_wl_px)
+    unavailable |= ~missing & (~np.isfinite(df.pred_wl_mm) | (df.pred_wl_mm <= 0))
+    review = missing | flagged | unavailable
+    return df.assign(
+        missing_scale=missing,
+        qc_unavailable=unavailable,
+        needs_review=review,
+        accepted_wl_mm=df.pred_wl_mm.where(~review),
+    )
 
 
 def flag_table(pred, meta, body, refs, model_refs, args):
@@ -683,7 +716,9 @@ def flag_table(pred, meta, body, refs, model_refs, args):
     All checks on a prediction table. `meta`: image, genus, px_per_mm
     (NaN allowed). `body`: image, body_px, body_source.
     """
-    df = pred.merge(meta, on="image", how="left").merge(body, on="image", how="left")
+    df = pred.merge(meta, on="image", how="left", validate="one_to_one").merge(
+        body, on="image", how="left", validate="one_to_one"
+    )
     df["body_source"] = df["body_source"].fillna("none")
     df["genus"] = df["genus"].astype(object).where(df["genus"].notna(), None)
     df = check_wl_range(
@@ -755,6 +790,10 @@ OUTPUT_COLUMNS = [
     "n_checks",
     "flag_any",
     "flag_level",
+    "missing_scale",
+    "qc_unavailable",
+    "needs_review",
+    "accepted_wl_mm",
 ]
 
 
@@ -784,6 +823,9 @@ def read_meta(path, names):
     meta["genus"] = meta["genus"].map(normalize_genus)
     if "px_per_mm" not in meta:
         meta["px_per_mm"] = np.nan
+    if "check" in meta:
+        accepted = meta["check"].astype("string").str.strip().str.lower().eq("false")
+        meta["px_per_mm"] = meta["px_per_mm"].where(accepted.fillna(False))
     meta["key"] = meta["image"].map(image_key)
     if meta["key"].duplicated().any():
         raise ValueError("metadata CSV has duplicated images")
@@ -792,7 +834,7 @@ def read_meta(path, names):
         meta[["key", "genus", "px_per_mm"]], on="key", how="left"
     )
     out["px_per_mm"] = pd.to_numeric(out["px_per_mm"], errors="coerce")
-    out.loc[~(out["px_per_mm"] > 0), "px_per_mm"] = np.nan
+    out.loc[~(np.isfinite(out.px_per_mm) & out.px_per_mm.gt(0)), "px_per_mm"] = np.nan
     out["genus"] = out["genus"].astype(object).where(out["genus"].notna(), None)
     return out.drop(columns="key")
 
@@ -842,6 +884,8 @@ def list_images(images_dir, csv_path=None):
     if csv_path is None:
         return files, []
     by_key = {image_key(f): f for f in files}
+    if len(by_key) != len(files):
+        raise ValueError("Image filenames must have unique stems")
     found, missing = [], []
     for name in pd.read_csv(csv_path)["image"].astype(str):
         if image_key(name) in by_key:
@@ -874,9 +918,12 @@ def trained_with_flip(run_dirs):
 
 
 def run_dirs_of(runs):
+    single = ROOT / "saved" / runs
+    if (single / "model_best.pth").is_file():
+        return [single]
     dirs = sorted((ROOT / "saved").glob(f"{runs}_f[0-9]*"))
     if not dirs:
-        raise FileNotFoundError(f"no saved/{runs}_f<k> runs")
+        raise FileNotFoundError(f"no saved/{runs} checkpoint or saved/{runs}_f<k> runs")
     return dirs
 
 
@@ -1018,6 +1065,9 @@ def cmd_flag(args):
     masks_dir = None if args.no_masks else ROOT / args.masks_dir
     body = body_lengths(names, images_dir, masks_dir, use_masks=not args.no_masks)
     df = flag_table(pred, meta, body, refs, model_refs, args)
+    df = review_decisions(
+        df, heatmap=preds["confidence"] is not None, flip=trained_with_flip(run_dirs)
+    )
 
     out_dir = ROOT / "outputs" / "analysis" / args.out_name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1026,6 +1076,7 @@ def cmd_flag(args):
         out_dir / "flags.csv", index=False
     )
     print(summarize(df))
+    print(f"Manual review including missing inputs: {df.needs_review.sum()}/{len(df)}")
     print(f"Saved {(out_dir / 'flags.csv').relative_to(ROOT)}")
 
 

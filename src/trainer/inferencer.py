@@ -1,6 +1,6 @@
 import pandas as pd
 import torch
-from tqdm.auto import tqdm
+from tqdm import tqdm
 
 from src.metrics.tracker import MetricTracker
 from src.metrics.wl_metrics import landmarks_to_px, predicted_wl_mm
@@ -77,7 +77,7 @@ class Inferencer(BaseTrainer):
             if self.auto_scales is None:
                 print(
                     "Automatic scales unavailable: export missing or unfinished. "
-                    "Finish the root 02_extract_scale.ipynb export section. "
+                    "See notebooks/02_extract_scale_yolo.ipynb. "
                     "Manual-scale predictions remain available."
                 )
 
@@ -139,36 +139,9 @@ class Inferencer(BaseTrainer):
 
         if metrics is not None:
             for met in self.metrics["inference"]:
-                metrics.update(met.name, met(**batch))
+                metrics.update(met.name, met(**batch), n=len(batch["image"]))
 
-        if "pred_landmarks" in batch:
-            self._collect_landmark_predictions(batch)
-            return batch
-
-        # Some saving logic. This is an example
-        # Use if you need to save predictions on disk
-
-        batch_size = batch["logits"].shape[0]
-        current_id = batch_idx * batch_size
-
-        for i in range(batch_size):
-            # clone because of
-            # https://github.com/pytorch/pytorch/issues/1995
-            logits = batch["logits"][i].clone()
-            label = batch["labels"][i].clone()
-            pred_label = logits.argmax(dim=-1)
-
-            output_id = current_id + i
-
-            output = {
-                "pred_label": pred_label,
-                "label": label,
-            }
-
-            if self.save_path is not None:
-                # you can use safetensors or other lib here
-                torch.save(output, self.save_path / part / f"output_{output_id}.pth")
-
+        self._collect_landmark_predictions(batch)
         return batch
 
     def _inference_part(self, part, dataloader):

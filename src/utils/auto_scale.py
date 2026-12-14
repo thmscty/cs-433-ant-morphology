@@ -12,8 +12,8 @@ def load_scale_table(path):
     path = Path(path)
     if not path.exists():
         warnings.warn(
-            f"Automatic scale export missing: {path}. Run the root "
-            "02_extract_scale.ipynb; automatic mm results are unavailable."
+            f"Automatic scale export missing: {path}. Run notebooks/"
+            "02_extract_scale_yolo.ipynb. automatic mm results are unavailable."
         )
         return None
     table = pd.read_csv(path)

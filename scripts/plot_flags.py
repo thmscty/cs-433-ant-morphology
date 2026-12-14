@@ -1,7 +1,4 @@
-"""
-Plotting and table helpers for notebooks/09_flag_new_images.ipynb (images not
-in mor_dig.csv). Images are downscaled to at most 800 px.
-"""
+"""QC figures and reference tables for notebooks 09 and 10."""
 
 import numpy as np
 from PIL import Image
@@ -46,11 +43,10 @@ def plot_folds(ax, img, scale, row):
 
 def oriented_box(mask):
     """Corners of the oriented bounding box whose long side is the body length."""
-    ys, xs = np.nonzero(mask)
-    pts = np.stack([xs, ys], axis=1).astype(float)
-    centre = pts.mean(axis=0)
-    _, _, vt = np.linalg.svd(pts - centre, full_matrices=False)
-    proj = (pts - centre) @ vt.T
+    from scripts.flag_new_images import mask_axes
+
+    pts, centre, vt = mask_axes(mask)
+    proj = pts @ vt.T
     lo, hi = proj.min(axis=0), proj.max(axis=0)
     corners = np.array([[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]])
     return corners @ vt + centre

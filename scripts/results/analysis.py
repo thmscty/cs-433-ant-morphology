@@ -55,7 +55,9 @@ def annotations(dataset):
 
 def read_export(folder):
     path = DATA / "saved" / folder / "val/predictions.csv"
-    return pd.read_csv(path).set_index("image", verify_integrity=True)
+    # Several older exports contain physical estimates from a superseded calibration.
+    columns = ["image", *XY, "pred_wl_mm", "true_wl_mm", "abs_err_mm"]
+    return pd.read_csv(path, usecols=columns).set_index("image", verify_integrity=True)
 
 
 def baseline(train, truth, exported):
