@@ -1,3 +1,6 @@
 # Optional: root 02_extract_scale.ipynb (install after requirements.txt).
 opencv-python
-easyocr
+ultralytics>=8.4
+paddleocr==3.7.0
+onnxruntime
+pyyaml
