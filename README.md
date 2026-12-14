@@ -1,6 +1,6 @@
 # Measuring Weber’s length from profile photographs
 
-EPFL CS-433 · Ant morphology project with the Department of Ecology and Evolution, University of Lausanne
+EPFL CS-433 · Ant morphology project in collaboration with the Bertelsmeier Group, Department of Ecology and Evolution (DEE), University of Lausanne (UNIL).
 
 Start with [10 · Final results](notebooks/10_final_results.ipynb). The executed notebooks include the figures and tables. The final four photographs show a successful measurement, an unreadable legend, a flagged prediction and an error that passed every check.
 
