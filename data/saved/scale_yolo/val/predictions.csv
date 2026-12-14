@@ -1,0 +1,122 @@
+image,len_px,legend_raw,scale_mm,px_per_mm,check,source
+anic32-046417_p_1.jpg,212,1 mm,1.0,212.0,False,anic
+anic32-900003-1_p_1.jpg,104,0.5 mm,0.5,208.0,False,anic
+anic32-900054-1_p_1.jpg,204,0.5 mm,0.5,408.0,False,anic
+anic32-900113-1_p_1.jpg,253,0.5 mm,0.5,506.0,False,anic
+anic32-900136-1_p_1.jpg,254,1 mm,1.0,254.0,False,anic
+anic32-900145-1_p_1.jpg,264,1 mm,1.0,264.0,False,anic
+anic32-900191_p_1.jpg,176,0.5 mm,0.5,352.0,False,anic
+antweb1008039_p_1.jpg,248,0.5 mm,0.5,496.0,False,antweb
+antweb1008086_p_1.jpg,223,"0,5 mm",0.5,446.0,False,antweb
+antweb1008109_p_1.jpg,172,0.5 mm,0.5,344.0,False,antweb
+antweb1008663_p_1.jpg,311,1 mm,1.0,311.0,False,antweb
+antweb1008666_p_1.jpg,317,1 mm,1.0,317.0,False,antweb
+antweb1008674_p_1.jpg,315,0.5 mm,0.5,630.0,False,antweb
+antweb1008988_p_1.jpg,350,0.5 mm,0.5,700.0,False,antweb
+antweb1008994_p_1.jpg,275,1mm,1.0,275.0,False,antweb
+antweb1032143_p_1.jpg,323,0.5 mm,0.5,646.0,False,antweb
+antweb1038019_p_1.jpg,298,1 mm,1.0,298.0,False,antweb
+antweb1041430_p_1.jpg,559,3 mm,3.0,,True,antweb
+antweb1041448_p_1.jpg,563,2 mm,2.0,281.5,False,antweb
+antweb1041449_p_1.jpg,549,2 mm,2.0,274.5,False,antweb
+antweb1041454_p_1.jpg,686,1 mm,1.0,686.0,False,antweb
+antweb1041578_p_1.jpg,477,1 mm,1.0,477.0,False,antweb
+casent0000078_p_1.jpg,306,0.5 mm,0.5,612.0,False,casent
+casent0003093_p_1.jpg,153,0.5 mm,0.5,306.0,False,casent
+casent0003099_p_1.jpg,192,1 mm,1.0,192.0,False,casent
+casent0003113_p_1.jpg,200,0.5 mm,0.5,400.0,False,casent
+casent0003326_p_1.jpg,188,1 mm,1.0,188.0,False,casent
+casent0003730_p_1.jpg,314,0.5 mm,0.5,628.0,False,casent
+casent0004369_p_1.jpg,306,0.50 mm,0.5,612.0,False,casent
+casent0005317_p_1.jpg,359,1 mm,1.0,359.0,False,casent
+casent0005333_p_1.jpg,258,0.5 mm,0.5,516.0,False,casent
+casent0005353_p_1.jpg,185,2 mm,2.0,92.5,False,casent
+casent0005414_p_1.jpg,300,2mm,2.0,150.0,False,casent
+casent0005457_p_1.jpg,441,1 mm,1.0,441.0,False,casent
+casent0005493_p_1.jpg,492,1.00 mm,1.0,492.0,False,casent
+casent0005508_p_1.jpg,412,1.00mm,1.0,412.0,False,casent
+casent0005513_p_1.jpg,238,0.5 mm,0.5,476.0,False,casent
+casent0005533_p_1.jpg,234,0.50 mm,0.5,468.0,False,casent
+casent0005538_p_1.jpg,232,0.50 mm,0.5,464.0,False,casent
+casent0005542_p_1.jpg,392,0.50 mm,0.5,784.0,False,casent
+casent0005552_p_1.jpg,244,0:50 mm,0.5,488.0,False,casent
+casent0005688_p_1.jpg,443,1 mm,1.0,443.0,False,casent
+casent0005715_p_1.jpg,268,2.00mm,2.0,134.0,False,casent
+casent0005719_p_1.jpg,359,2.00mm,2.0,179.5,False,casent
+casent0005732_p_1.jpg,415,2.00mm,2.0,207.5,False,casent
+casent0005733_p_1.jpg,290,2.00mm,2.0,145.0,False,casent
+casent0005764_p_1.jpg,384,1.00 mm,1.0,384.0,False,casent
+casent0005775_p_1.jpg,375,1.00mm,1.0,375.0,False,casent
+casent0005786_p_1.jpg,247,1 mm,1.0,247.0,False,casent
+casent0005787_p_1.jpg,263,1 mm,1.0,263.0,False,casent
+casent0005799_p_1.jpg,243,1 mm,1.0,243.0,False,casent
+casent0005800_p_1.jpg,149,0.5 mm,0.5,298.0,False,casent
+casent0005884_p_1.jpg,265,1.00 mm,1.0,265.0,False,casent
+casent0005886_p_1.jpg,358,1.00 mm,1.0,358.0,False,casent
+casent0005905_p_1.jpg,222,0.50 mm,0.5,444.0,False,casent
+casent0005915_p_1.jpg,420,1.00 mm,1.0,420.0,False,casent
+casent0005941_p_1.jpg,317,1.00mm,1.0,317.0,False,casent
+casent0006082_p_1.jpg,177,1 mm,1.0,177.0,False,casent
+casent0006137_p_1.jpg,123,0.2 mm,0.2,615.0,False,casent
+casent0006269_p_1.jpg,235,1.00 mm,1.0,235.0,False,casent
+casent0006284_p_1.jpg,277,2.00 mm,2.0,138.5,False,casent
+casent0006811_p_1.jpg,176,0.5 mm,0.5,352.0,False,casent
+casent0006951_p_1.jpg,380,2 mm,2.0,190.0,False,casent
+casent0007002_p_1.jpg,214,0.5 mm,0.5,428.0,False,casent
+casent0008624_p_1.jpg,308,0.5 mm,0.5,616.0,False,casent
+casent0008639_p_1.jpg,197,0.5 mm,0.5,394.0,False,casent
+casent0008660_p_1.jpg,242,0.5 mm,0.5,484.0,False,casent
+casent0009231_p_1.jpg,212,1 mm,1.0,212.0,False,casent
+casent0009237_p_1.jpg,256,1 mm,1.0,256.0,False,casent
+casent0009242_p_1.jpg,210,1 mm,1.0,210.0,False,casent
+casent0009244_p_1.jpg,217,1 mm,1.0,217.0,False,casent
+casent0010693_p_1.jpg,198,0.5 mm,0.5,396.0,False,casent
+casent0012033_p_1.jpg,102,0.5 mm,0.5,204.0,False,casent
+casent0012851_p_1.jpg,154,0.5 mm,0.5,308.0,False,casent
+casent0012861_p_1.jpg,172,1 mm,1.0,172.0,False,casent
+casent0012863_p_1.jpg,262,2 mm,2.0,131.0,False,casent
+casent0012864_p_1.jpg,194,1 mm,1.0,194.0,False,casent
+casent0013154_p_1.jpg,110,0.2 mm,0.2,550.0,False,casent
+casent0034580_p_1.jpg,221,0.5 mm,0.5,442.0,False,casent
+casent0039785_p_1.jpg,360,0.5 mm,0.5,720.0,False,casent
+casent0042782_p_1.jpg,234,0.5 mm,0.5,468.0,False,casent
+casent0044282_p_1.jpg,239,1 mm,1.0,239.0,False,casent
+casent0096369_p_1.jpg,263,2 mm,2.0,131.5,False,casent
+casent0101097_p_1.jpg,122,1mm,1.0,122.0,False,casent
+casent0101723_p_1.jpg,133,1 mm,1.0,133.0,False,casent
+casent0102553_p_1.jpg,142,0.2 mm,0.2,710.0,False,casent
+casent0102615_p_1.jpg,240,0.5 mm,0.5,480.0,False,casent
+casent0102762_p_1.jpg,180,0.5 mm,0.5,360.0,False,casent
+casent0102923_p_1.jpg,230,2 mm,2.0,115.0,False,casent
+casent0104763_p_1.jpg,237,2 mm,2.0,118.5,False,casent
+casent0106009_p_1.jpg,187,0.5 mm,0.5,374.0,False,casent
+casent0106030_p_1.jpg,286,0.5 mm,0.5,572.0,False,casent
+casent0172045_p_1.jpg,212,1 mm,1.0,212.0,False,casent
+casent0172697_p_1.jpg,145,0.2 mm,0.2,725.0,False,casent
+casent0172895_p_1.jpg,287,2 mm,2.0,143.5,False,casent
+casent0179069_p_1.jpg,471,5 mm,5.0,94.2,False,casent
+casent0192381_p_1.jpg,173,0.5 mm,0.5,346.0,False,casent
+casent0199980_p_1.jpg,104,0.5 mm,0.5,208.0,False,casent
+casent0235819_p_1.jpg,108,0.5 mm,0.5,216.0,False,casent
+casent0250375_p_1.jpg,264,2 mm,2.0,132.0,False,casent
+casent0259036_p_1.jpg,183,0.2 mm,0.2,915.0,False,casent
+casent0280735_p_1.jpg,220,0.5 mm,0.5,440.0,False,casent
+casent0280972_p_1.jpg,201,0.5 mm,0.5,402.0,False,casent
+casent0281647_p_1.jpg,137,1mm,1.0,137.0,False,casent
+casent0611235_p_1.jpg,236,0.2 mm,0.2,1180.0,False,casent
+casent0619618_p_1.jpg,498,1 mm,1.0,498.0,False,casent
+casent0627921_p_1.jpg,353,1 mm,1.0,353.0,False,casent
+casent0645876_p_1.jpg,255,0.5 mm,0.5,510.0,False,casent
+casent0756096_p_1.jpg,147,0.2 mm,0.2,735.0,False,casent
+casent0887782_p_1.jpg,222,1 mm,1.0,222.0,False,casent
+casent0900868_p_1.jpg,288,0.5 mm,0.5,576.0,False,casent
+casent0902288_p_1.jpg,190,0.5 mm,0.5,380.0,False,casent
+casent0903039_p_1.jpg,189,0.5 mm,0.5,378.0,False,casent
+casent0905127_p_1.jpg,238,1 mm,1.0,238.0,False,casent
+casent0907547_p_1.jpg,154,0.5 mm,0.5,308.0,False,casent
+casent0909266_p_1.jpg,171,1 mm,1.0,171.0,False,casent
+casent0912182_p_1.jpg,179,2 mm,2.0,89.5,False,casent
+casent0915966_p_1.jpg,164,2 mm,2.0,82.0,False,casent
+casent0916059_p_1.jpg,202,1 mm,1.0,202.0,False,casent
+casent0922960_p_1.jpg,148,0.5 mm,0.5,296.0,False,casent
+ecofog-csg15-0307-02_p_1.jpg,233,500 μm,0.5,466.0,False,ecofog
