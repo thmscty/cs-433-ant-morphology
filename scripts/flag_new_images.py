@@ -17,7 +17,7 @@ Two subcommands:
         --csv path/to/meta.csv --out-name new_batch
 
 Checks (each records the reference level it used: genus / global / none, or
-model / none for E):
+model / none for C):
 
 A  WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
    genus (global if the genus is unknown or too small). Needs a scale.
@@ -29,16 +29,16 @@ B  WL / body length: pred WL px / body length px against true WL px / body
    (oriented bounding box of the largest foreground blob). The two sources
    have separate references because the foreground box includes legs,
    antennae and the mount. Works without a scale.
-E  Heatmap models only: peak confidence (softmax probability of each
+C  Heatmap models only: peak confidence (softmax probability of each
    heatmap's peak, minimum of the two endpoints) too LOW, or flip
    inconsistency (distance between the prediction and the prediction on the
    mirrored image mapped back, / diagonal) too HIGH. Against the same models
    on unannotated reference images (`model` level).
 
 Robust z = 0.6745 (x - median) / MAD, with MAD floored at
---mad-floor * |median| except for A. A and B are two-sided; E is one-sided.
+--mad-floor * |median| except for A. A and B are two-sided; C is one-sided.
 flag_level: scale_error (A ratio beyond the limits against a genus-level
-reference while the pixel checks B and E are clean), high (>= 2 checks),
+reference while the pixel checks B and C are clean), high (>= 2 checks),
 review (1), ok (0).
 
 Output: outputs/analysis/<out_name>/flags.csv (one row per image).
@@ -67,7 +67,7 @@ COORDS = ("x1", "y1", "x2", "y2")
 FLAGS = {
     "A": "flag_A_wl_range",
     "B": "flag_B_wl_body",
-    "E": "flag_E_heatmap",
+    "C": "flag_C_heatmap",
 }
 
 
@@ -306,7 +306,7 @@ def build_data_references(mor_dig, annotated, body, exclude=()):
 
 def build_model_references(preds, sizes):
     """
-    Global reference of E values from predictions on unannotated
+    Global reference of C values from predictions on unannotated
     images. `<q>@ens` uses the 5-model averages (normal use); `<q>@1` pools
     the values of single models (used when only one model predicts, as in
     the out-of-fold validation).
@@ -481,7 +481,7 @@ def predict_images(paths, run_dirs, device, batch_size=16, flip=True, log_every=
 
 
 def prediction_table(names, preds):
-    """One row per image: ensemble prediction, fold points, E values."""
+    """One row per image: ensemble prediction, fold points, C values."""
     sizes, points = preds["sizes"], preds["points"]
     w, h = sizes[:, 0], sizes[:, 1]
     diag = np.hypot(w, h)
@@ -577,7 +577,7 @@ def one_sided(df, value_col, model_refs, quantity, z_thr, min_count, mad_floor, 
 
 def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, *, heatmap=True):
     """
-    Check E (heatmap models only): low peak confidence or high flip
+    Check C (heatmap models only): low peak confidence or high flip
     inconsistency. flip_rel is NaN (flip part not_available) for models not
     trained with horizontal flips: they fail on mirrored ants anyway.
     """
@@ -607,11 +607,11 @@ def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, *, heatmap=True):
         )
     df["z_confidence"] = zc
     df["z_flip"] = zf
-    df["flag_E_confidence"] = fc
-    df["flag_E_flip"] = ff
-    df["check_E_level"] = lc
-    df["check_E_flip_level"] = lf
-    df["flag_E_heatmap"] = fc | ff
+    df["flag_C_confidence"] = fc
+    df["flag_C_flip"] = ff
+    df["check_C_level"] = lc
+    df["check_C_flip_level"] = lf
+    df["flag_C_heatmap"] = fc | ff
     return df
 
 
@@ -628,7 +628,7 @@ def combine_new(df, *, heatmap=True, flip=True):
     """
     checks_fired, n_checks, flag_any and flag_level.
 
-    scale_error needs the pixel-only checks B and E to be clean: a wrong
+    scale_error needs the pixel-only checks B and C to be clean: a wrong
     scale cannot make them fire, so if one does the landmarks themselves
     look wrong.
     """
@@ -640,7 +640,7 @@ def combine_new(df, *, heatmap=True, flip=True):
     ]
     df["n_checks"] = df[cols].sum(axis=1)
     pixels_ok = pixel_scores_available(df, heatmap=heatmap, flip=flip) & ~(
-        df["flag_B_wl_body"] | df["flag_E_heatmap"]
+        df["flag_B_wl_body"] | df["flag_C_heatmap"]
     )
     df["flag_level"] = np.select(
         [
@@ -730,10 +730,10 @@ OUTPUT_COLUMNS = [
     "flip_px",
     "flip_rel",
     "z_flip",
-    "flag_E_confidence",
-    "flag_E_flip",
-    "check_E_level",
-    "check_E_flip_level",
+    "flag_C_confidence",
+    "flag_C_flip",
+    "check_C_level",
+    "check_C_flip_level",
     *FLAGS.values(),
     "checks_fired",
     "n_checks",
@@ -814,7 +814,7 @@ def root_path(path):
 
 def model_pool(mor_dig, annotated, images_dir, exclude=()):
     """
-    Candidate images for the E model reference: mor_dig images the CV
+    Candidate images for the C model reference: mor_dig images the CV
     models never trained on (not annotated), not in `exclude`, on disk.
     """
     skip = {image_key(n) for n in annotated["image"]} | {image_key(n) for n in exclude}
@@ -1010,7 +1010,7 @@ def cmd_flag(args):
     trained_flip = trained_with_flip(run_dirs)
     flip = trained_flip and not args.no_flip
     if not flip:
-        print("flip consistency (E) off: models not trained with flips, or --no-flip")
+        print("flip consistency (C) off: models not trained with flips, or --no-flip")
     preds = predict_images(
         [images_dir / n for n in names], run_dirs, device, args.batch_size, flip=flip
     )
@@ -1063,7 +1063,7 @@ def parse_args(argv=None):
     b.add_argument(
         "--runs",
         default="cv_heatmap_s1",
-        help="also build the E model reference for these CV runs ('' to skip)",
+        help="also build the C model reference for these CV runs ('' to skip)",
     )
     b.add_argument("--n-model-images", type=int, default=500)
     b.add_argument("--seed", type=int, default=0)

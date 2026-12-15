@@ -169,8 +169,8 @@ def summary(cmp, new, args, flip):
         )
     lines += [md_table(pd.DataFrame(rows), index=False), ""]
     lines += [
-        f"E split: low confidence {int(df['flag_E_confidence'].sum())}, "
-        f"flip inconsistency {int(df['flag_E_flip'].sum())}. "
+        f"C split: low confidence {int(df['flag_C_confidence'].sum())}, "
+        f"flip inconsistency {int(df['flag_C_flip'].sum())}. "
         f"Body source of the bbox variant: {new['bbox']['body_source'].value_counts().to_dict()}.",
         "",
     ]

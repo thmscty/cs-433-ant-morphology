@@ -106,7 +106,7 @@ python scripts/flag_new_images.py flag --runs grid804_lr0.0003_s1_wd0.0001 \
   --device cpu --out-name new_batch
 ```
 
-[flag_new_images.py](scripts/flag_new_images.py) checks log WL (A), WL relative to body extent (B), and heatmap peaks and flip agreement (E). Small or unknown genera use pooled references. The team removed the angle and position check (C) and the fold-spread check (D). The final references use training masks and 64 separate unannotated images for model scores. Missing masks leave B unavailable with these references. A mask with the wrong dimensions or channels stops processing. The script also supports separate foreground-box references via `build-references` for other applications. Those estimates were outside this evaluation.
+[flag_new_images.py](scripts/flag_new_images.py) checks log WL (A), WL relative to body extent (B), and heatmap peaks and flip agreement (C). Small or unknown genera use pooled references. The team removed the earlier angle and position check and the fold-spread check; the heatmap check, previously E, is now C. The final references use training masks and 64 separate unannotated images for model scores. Missing masks leave B unavailable with these references. A mask with the wrong dimensions or channels stops processing. The script also supports separate foreground-box references via `build-references` for other applications. Those estimates were outside this evaluation.
 
 Read `outputs/analysis/new_batch/flags.csv`. Use `needs_review` to route missing scales, alarms and incomplete scores to a person. Check the printed bar, endpoints and mask before accepting those lengths. An `ok` alarm level alone does not imply a complete measurement.
 

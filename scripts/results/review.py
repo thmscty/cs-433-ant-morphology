@@ -321,8 +321,8 @@ def signal_audit(flagged, truth):
     for name, column in [
         ("A · length", "flag_A_wl_range"),
         ("B · proportion", "flag_B_wl_body"),
-        ("E · peak", "flag_E_confidence"),
-        ("E · flip", "flag_E_flip"),
+        ("C · peak", "flag_C_confidence"),
+        ("C · flip", "flag_C_flip"),
     ]:
         subset = pct[data[column]].dropna()
         rows[name] = {

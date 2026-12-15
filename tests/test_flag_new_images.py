@@ -293,10 +293,10 @@ class CheckTests(unittest.TestCase):
                     {"confidence": [0.04] * n, "flip_rel": 0.01, "n_models": 1}
                 )
                 out = check_heatmap(df, frozen, 3.5, 5, 0.02)
-                self.assertTrue(out.check_E_level.eq("model").all())
-                self.assertTrue(out.flag_E_heatmap.all())
+                self.assertTrue(out.check_C_level.eq("model").all())
+                self.assertTrue(out.flag_C_heatmap.all())
                 self.assertTrue(out.z_flip.isna().all())
-                self.assertTrue(out.check_E_flip_level.eq("none").all())
+                self.assertTrue(out.check_C_flip_level.eq("none").all())
 
     def test_scale_diagnosis_requires_all_applicable_pixel_scores(self):
         df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(4))
@@ -321,28 +321,28 @@ class CheckTests(unittest.TestCase):
         df = pd.DataFrame({"confidence": conf, "flip_rel": np.nan, "n_models": 5})
         df = check_heatmap(df, None, 3.5, 5, 0.02)
         self.assertTrue(df.z_confidence.isna().all())
-        self.assertTrue(df.check_E_level.eq("none").all())
-        self.assertEqual(df["check_E_flip_level"][0], "not_available")
-        self.assertFalse(df.flag_E_heatmap.any())
+        self.assertTrue(df.check_C_level.eq("none").all())
+        self.assertEqual(df["check_C_flip_level"][0], "not_available")
+        self.assertFalse(df.flag_C_heatmap.any())
 
     def test_missing_peak_does_not_disable_an_available_flip_check(self):
         df = pd.DataFrame({"confidence": [np.nan], "flip_rel": [0.5], "n_models": [1]})
         refs = refs_frame([stats("flip_rel@1", "global", None, 64, 0.01, 0.001)])
         result = check_heatmap(df, refs, 3.5, 5, 0.02)
         self.assertTrue(result.z_confidence.isna().all())
-        self.assertTrue(result.flag_E_flip.all())
+        self.assertTrue(result.flag_C_flip.all())
 
     def test_heatmap_check_off_for_regression_models(self):
         df = pd.DataFrame({"confidence": [np.nan], "flip_rel": [0.5], "n_models": [5]})
         df = check_heatmap(df, None, 3.5, 5, 0.02, heatmap=False)
-        self.assertEqual(df["check_E_level"][0], "not_available")
-        self.assertFalse(df["flag_E_heatmap"][0])
+        self.assertEqual(df["check_C_level"][0], "not_available")
+        self.assertFalse(df["flag_C_heatmap"][0])
 
     def test_flag_levels(self):
         df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(4))
         df["off_scale"] = [True, True, False, False]
         df.loc[0, "flag_A_wl_range"] = True  # off scale, pixel checks clean
-        df.loc[1, ["flag_A_wl_range", "flag_E_heatmap"]] = True  # pixels wrong too
+        df.loc[1, ["flag_A_wl_range", "flag_C_heatmap"]] = True  # pixels wrong too
         df.loc[2, "flag_B_wl_body"] = True
         df = combine_new(
             df.assign(
@@ -355,7 +355,7 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(
             df["flag_level"].tolist(), ["scale_error", "high", "review", "ok"]
         )
-        self.assertEqual(df["checks_fired"].tolist(), ["A", "AE", "B", "-"])
+        self.assertEqual(df["checks_fired"].tolist(), ["A", "AC", "B", "-"])
 
     def test_wl_body_outlier_blocks_scale_error(self):
         # B is pixel-only (WL px / body px): a wrong scale cannot make it
@@ -485,7 +485,7 @@ class FlagTableTests(unittest.TestCase):
         row = df.iloc[0]
         self.assertEqual(row["flag_level"], "ok")
         self.assertEqual(
-            [row[f"check_{k}_level"] for k in "ABE"],
+            [row[f"check_{k}_level"] for k in "ABC"],
             ["global", "global", "model"],
         )
 

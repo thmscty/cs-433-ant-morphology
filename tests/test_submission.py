@@ -248,8 +248,8 @@ class ReviewTests(unittest.TestCase):
                 row = pd.read_csv(
                     root / "outputs/analysis/new_images_flags/flags.csv"
                 ).iloc[0]
-                self.assertEqual(row.check_E_level, "model")
-                self.assertEqual(row.check_E_flip_level, "model")
+                self.assertEqual(row.check_C_level, "model")
+                self.assertEqual(row.check_C_flip_level, "model")
                 self.assertTrue(row.qc_unavailable and row.needs_review)
                 self.assertFalse(row.flag_any)
 
@@ -272,8 +272,8 @@ class ReviewTests(unittest.TestCase):
                 flag_A_wl_range=False,
                 flag_level="review",
                 flag_B_wl_body=False,
-                flag_E_confidence=False,
-                flag_E_flip=True,
+                flag_C_confidence=False,
+                flag_C_flip=True,
                 z_flip=4.0,
                 missing_scale=True,
                 qc_unavailable=False,

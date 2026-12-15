@@ -257,9 +257,9 @@ def trigger(row):
         why.append("no accepted scale")
     if row.qc_unavailable:
         why.append("incomplete QC")
-    if row.flag_E_confidence:
+    if row.flag_C_confidence:
         why.append(f"weak peak z {row.z_confidence:+.1f}")
-    if row.flag_E_flip:
+    if row.flag_C_flip:
         why.append(f"flip shift z {row.z_flip:+.1f}")
     return ", ".join(why) or "Passed"
 
