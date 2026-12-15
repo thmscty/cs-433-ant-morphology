@@ -186,14 +186,12 @@ class FlipTests(unittest.TestCase):
         self.assertEqual(
             set(q.index),
             {
-                "fold_spread_rel@ens",
                 "confidence@ens",
                 "confidence@1",
                 "flip_rel@ens",
                 "flip_rel@1",
             },
         )
-        self.assertAlmostEqual(q.loc["fold_spread_rel@ens", "median"], 0.5 / 50)
         self.assertEqual(q.loc["confidence@1", "n"], 6)
 
 
@@ -301,18 +299,17 @@ class CheckTests(unittest.TestCase):
                 self.assertTrue(out.check_E_flip_level.eq("none").all())
 
     def test_scale_diagnosis_requires_all_applicable_pixel_scores(self):
-        df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(5))
+        df = pd.DataFrame({c: False for c in FLAGS.values()}, index=range(4))
         df["off_scale"] = df["flag_A_wl_range"] = True
         df["px_per_mm"] = df["pred_wl_mm"] = df["pred_wl_px"] = 1.0
-        df["n_models"] = [1, 1, 1, 2, 1]
+        df["n_models"] = 1
         df["z_wl"] = 6.0
-        df["z_wl_body"] = [np.nan, 0, 0, 0, 0]
-        df["z_confidence"] = [0, np.inf, 0, 0, 0]
-        df["z_flip"] = [0, 0, np.nan, 0, 0]
-        df["z_fold_spread"] = np.nan
+        df["z_wl_body"] = [np.nan, 0, 0, 0]
+        df["z_confidence"] = [0, np.inf, 0, 0]
+        df["z_flip"] = [0, 0, np.nan, 0]
         out = review_decisions(combine_new(df))
-        self.assertEqual(out.flag_level.tolist(), ["review"] * 4 + ["scale_error"])
-        self.assertEqual(out.qc_unavailable.tolist(), [True] * 4 + [False])
+        self.assertEqual(out.flag_level.tolist(), ["review"] * 3 + ["scale_error"])
+        self.assertEqual(out.qc_unavailable.tolist(), [True] * 3 + [False])
         self.assertTrue(out.needs_review.all())
         self.assertEqual(combine_new(df, heatmap=False).flag_level[1], "scale_error")
         self.assertEqual(combine_new(df, flip=False).flag_level[2], "scale_error")
@@ -351,7 +348,6 @@ class CheckTests(unittest.TestCase):
             df.assign(
                 n_models=1,
                 z_wl_body=0.0,
-                z_fold_spread=np.nan,
                 z_confidence=0.0,
                 z_flip=0.0,
             )
@@ -371,7 +367,6 @@ class CheckTests(unittest.TestCase):
             df.assign(
                 n_models=1,
                 z_wl_body=0.0,
-                z_fold_spread=np.nan,
                 z_confidence=0.0,
                 z_flip=0.0,
             )
@@ -463,7 +458,6 @@ class FlagTableTests(unittest.TestCase):
         refs = refs_frame(rows)
         model_refs = refs_frame(
             [
-                stats("fold_spread_rel@ens", "global", None, 500, 0.003, 0.001),
                 stats("confidence@ens", "global", None, 500, 0.037, 0.001),
             ]
         )
@@ -478,8 +472,6 @@ class FlagTableTests(unittest.TestCase):
                 pred_y2=[400.0],
                 pred_wl_px=[300.0],
                 n_models=[5],
-                fold_spread_px=[2.0],
-                fold_spread_rel=[0.0016],
                 confidence=[0.037],
                 flip_px=[np.nan],
                 flip_rel=[np.nan],
@@ -493,8 +485,8 @@ class FlagTableTests(unittest.TestCase):
         row = df.iloc[0]
         self.assertEqual(row["flag_level"], "ok")
         self.assertEqual(
-            [row[f"check_{k}_level"] for k in "ABDE"],
-            ["global", "global", "model", "model"],
+            [row[f"check_{k}_level"] for k in "ABE"],
+            ["global", "global", "model"],
         )
 
 

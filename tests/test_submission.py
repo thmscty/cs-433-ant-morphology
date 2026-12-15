@@ -191,7 +191,6 @@ class ReviewTests(unittest.TestCase):
                 z_wl_body=[0.0, 0.0, 0.0, np.nan, 0.0],
                 z_confidence=0.0,
                 z_flip=0.0,
-                z_fold_spread=np.nan,
                 n_models=1,
             )
         )
@@ -273,7 +272,6 @@ class ReviewTests(unittest.TestCase):
                 flag_A_wl_range=False,
                 flag_level="review",
                 flag_B_wl_body=False,
-                flag_D_fold_spread=False,
                 flag_E_confidence=False,
                 flag_E_flip=True,
                 z_flip=4.0,

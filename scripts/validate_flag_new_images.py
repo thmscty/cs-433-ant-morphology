@@ -6,8 +6,7 @@ For each CV fold k:
 - fold k was excluded from weight updates but used for early stopping and
   checkpoint selection. We compare its predictions with the archived
   out-of-fold val_errors.csv, with peak confidence and, for flip-trained
-  models, the mirrored pass. Check D needs several models per image and is
-  therefore not available.
+  models, the mirrored pass.
 - the reference tables are rebuilt WITHOUT the images of fold k (neither
   their mor_dig row nor their annotation is used), so no image is compared
   with itself. Only the genus (from mor_dig species) and the annotated scale
@@ -147,7 +146,6 @@ def summary(cmp, new, args, flip):
         f"{len(cmp)} annotated out-of-fold images, each predicted by the fold "
         "model selected on that fold. References excluded the fold. "
         f"Flip consistency: {'on' if flip else 'off (models not trained with flips)'}. "
-        "Check D: not available (one model per image). "
         f"OOF WL MAE {cmp['abs_wl_err_mm'].mean():.4f} mm, MAPE "
         f"{cmp['ape_pct'].mean():.2f}%.",
         "",

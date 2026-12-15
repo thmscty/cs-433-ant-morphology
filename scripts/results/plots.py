@@ -253,8 +253,6 @@ def trigger(row):
         why.append(f"WL {row.wl_ratio_ref:.1f}× {row.check_A_level} median")
     if row.flag_B_wl_body:
         why.append(f"WL/body z {row.z_wl_body:+.1f}")
-    if row.flag_D_fold_spread:
-        why.append(f"fold spread z {row.z_fold_spread:+.1f}")
     if row.missing_scale:
         why.append("no accepted scale")
     if row.qc_unavailable:
@@ -373,7 +371,7 @@ def paired_errors(truth, residuals, pairs):
             xlabel=f"{MODELS[reference]} error (%)",
         )
         ax.set_title(
-            f"{MODELS[variant]}\n{(y<x).sum()} improved · {(y==x).sum()} tied",
+            f"{MODELS[variant]}\n{(y < x).sum()} improved · {(y == x).sum()} tied",
             fontsize=9,
         )
         ax.tick_params(labelsize=8)
