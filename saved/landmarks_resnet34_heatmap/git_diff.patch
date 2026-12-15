@@ -1,0 +1,119 @@
+diff --git a/README.md b/README.md
+index 8756005..f3d855c 100644
+--- a/README.md
++++ b/README.md
+@@ -165,3 +165,24 @@ separately. Current detector rules were tuned on all annotated images, including
+ the later validation/test split: its scores are exploratory until rules are
+ frozen using training data only. Accepted OCR can still have an incorrect bar
+ length, so report coverage and inspect large errors.
++
++### ResNet34 spatial heatmap experiment
++
++The heatmap head predicts a 96 × 96 grid for each of the two Weber’s length
++endpoints. Training uses spatial cross entropy with Gaussian targets centered
++on the existing annotations (standard deviation 2 grid cells). Inference takes
++the peak of each map and uses the existing pixel and millimetre conversions.
++The experiment inherits the baseline split, ImageNet initialization, 384-pixel
++input, color jitter, optimizer and validation checkpoint criterion.
++
++From the project environment, train and evaluate on the validation split:
++
++```bash
++python train.py -cn=ant_landmarks_heatmap '~datasets.test'
++python inference.py -cn=inference_ant_heatmap inferencer.trusted_checkpoint=true '~datasets.test'
++```
++
++The inference command loads the checkpoint you just trained. Predictions are
++written to `data/saved/comparison_heatmap/val/predictions.csv`. Section 5 of
++`notebooks/05_comparaison_simple.ipynb` compares the available models on the
++same specimens using manual-scale WL MAE, WL MAPE and endpoint error.
+diff --git a/notebooks/05_comparaison_simple.ipynb b/notebooks/05_comparaison_simple.ipynb
+index b3484c7..1609e7e 100644
+--- a/notebooks/05_comparaison_simple.ipynb
++++ b/notebooks/05_comparaison_simple.ipynb
+@@ -582,6 +582,61 @@
+     "if len(models) < 4:\n",
+     "    print(\"Incomplete comparison: one or more variants are still missing.\")"
+    ]
++  },
++  {
++   "cell_type": "markdown",
++   "id": "heatmap-comparison",
++   "metadata": {},
++   "source": [
++    "## 5. Compare the spatial heatmap head with coordinate regression\n",
++    "\n",
++    "The heatmap experiment uses the ResNet34 backbone and color jitter from the first row. It learns a separate spatial distribution for each endpoint. Train and export from the project root using the project Python environment. The checkpoint flag below is for the checkpoint you just trained.\n",
++    "\n",
++    "```bash\n",
++    "python train.py -cn=ant_landmarks_heatmap '~datasets.test'\n",
++    "python inference.py -cn=inference_ant_heatmap inferencer.trusted_checkpoint=true '~datasets.test'\n",
++    "```\n",
++    "\n",
++    "Rerun the notebook after exporting. Each validation specimen gets equal weight. Endpoint error is the average distance of the two predicted endpoints from the annotated points in original-image pixels. A line can have the correct length even when both endpoints are misplaced."
++   ]
++  },
++  {
++   "cell_type": "code",
++   "id": "heatmap-scores",
++   "execution_count": null,
++   "metadata": {},
++   "outputs": [],
++   "source": [
++    "heatmap_csv = ROOT / \"data/saved/comparison_heatmap/val/predictions.csv\"\n",
++    "if heatmap_csv.exists():\n",
++    "    heatmap = pd.read_csv(heatmap_csv).set_index(\"image\").sort_index()\n",
++    "    assert heatmap.index.is_unique and heatmap.index.equals(baseline.index)\n",
++    "    assert np.allclose(heatmap.true_wl_mm, baseline.true_wl_mm)\n",
++    "    all_models = {**models, \"ResNet34 heatmap\": heatmap}\n",
++    "\n",
++    "    # Convert the original bottom-left annotations to image coordinates.\n",
++    "    reference = []\n",
++    "    for name in baseline.index:\n",
++    "        row = annotations.loc[name]\n",
++    "        with Image.open(ROOT / \"data/images/original\" / name) as image:\n",
++    "            reference.append(sorted([(row.X1_WL, image.height - row.Y1_WL),\n",
++    "                                     (row.X2_WL, image.height - row.Y2_WL)]))\n",
++    "    reference = np.asarray(reference)\n",
++    "\n",
++    "    comparison = {}\n",
++    "    for model_name, data in all_models.items():\n",
++    "        points = data[[\"pred_x1\", \"pred_y1\", \"pred_x2\", \"pred_y2\"]].to_numpy().reshape(-1, 2, 2)\n",
++    "        assert np.isfinite(points).all() and np.isfinite(data.pred_wl_mm).all()\n",
++    "        error_mm = (data.pred_wl_mm - data.true_wl_mm).abs()\n",
++    "        comparison[model_name] = {\n",
++    "            \"WL MAE (mm)\": error_mm.mean(),\n",
++    "            \"WL MAPE (%)\": (100 * error_mm / data.true_wl_mm).mean(),\n",
++    "            \"Mean endpoint error (px)\": np.linalg.norm(points - reference, axis=2).mean(),\n",
++    "        }\n",
++    "    display(pd.DataFrame(comparison).T.sort_values(\"WL MAE (mm)\").round(3))\n",
++    "else:\n",
++    "    print(\"Train the heatmap model and export its validation predictions to see the comparison.\")"
++   ]
+   }
+  ],
+  "metadata": {
+diff --git a/src/configs/ant_landmarks.yaml b/src/configs/ant_landmarks.yaml
+index d8f2fdf..4717365 100644
+--- a/src/configs/ant_landmarks.yaml
++++ b/src/configs/ant_landmarks.yaml
+@@ -2,6 +2,7 @@
+ # Run: python train.py -cn=ant_landmarks
+ defaults:
+   - model: landmark_resnet
++  - loss_function: landmark_coords
+   - writer: wandb
+   - metrics: ant_landmarks
+   - datasets: ant_landmarks
+@@ -17,11 +18,6 @@ lr_scheduler: # stepped every batch -> step_size = 1 epoch
+   _target_: torch.optim.lr_scheduler.StepLR
+   gamma: 0.95
+   step_size: ${trainer.epoch_len}
+-loss_function:
+-  _target_: src.loss.LandmarkLoss
+-  kind: smooth_l1
+-  beta: 0.01
+-  wl_weight: 0.0 # >0 to also penalize WL length error directly
+ writer:
+   project_name: "cs-433-ant-morphology"
+   run_name: "landmarks_resnet34"

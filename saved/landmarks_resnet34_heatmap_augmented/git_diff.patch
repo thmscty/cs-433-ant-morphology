@@ -1,0 +1,157 @@
+diff --git a/README.md b/README.md
+index 8756005..77d2e31 100644
+--- a/README.md
++++ b/README.md
+@@ -165,3 +165,33 @@ separately. Current detector rules were tuned on all annotated images, including
+ the later validation/test split: its scores are exploratory until rules are
+ frozen using training data only. Accepted OCR can still have an incorrect bar
+ length, so report coverage and inspect large errors.
++
++### ResNet34 spatial heatmap experiment
++
++The heatmap head predicts a 96 × 96 grid for each of the two Weber’s length
++endpoints. Training uses spatial cross entropy with Gaussian targets centered
++on the existing annotations (standard deviation 2 grid cells). Inference takes
++the peak of each map and uses the existing pixel and millimetre conversions.
++The experiment inherits the baseline split, ImageNet initialization, 384-pixel
++input, color jitter, optimizer and validation checkpoint criterion.
++
++From the project environment, train and evaluate on the validation split:
++
++```bash
++python train.py -cn=ant_landmarks_heatmap '~datasets.test'
++python inference.py -cn=inference_ant_heatmap inferencer.trusted_checkpoint=true '~datasets.test'
++```
++
++The inference command loads the checkpoint you just trained. Predictions are
++written to `data/saved/comparison_heatmap/val/predictions.csv`. The main tables and plots in
++`notebooks/05_comparaison_simple.ipynb` include the heatmap head as the third
++ResNet34 variant and compare the available models on the
++same specimens using manual-scale WL MAE, WL MAPE and endpoint error.
++
++### Mean-landmark baseline
++
++Run `python mean_landmark_baseline.py` to fit the four mean endpoint coordinates
++on the unaugmented training split and export validation predictions to
++`data/saved/mean_landmarks/val/predictions.csv`. The coordinates are fractions
++of image width and height. Every specimen gets the same relative endpoints,
++converted to millimetres using its original dimensions and manual scale.
+diff --git a/notebooks/04_efficientnet_comparison.ipynb b/notebooks/04_efficientnet_comparison.ipynb
+index 4a02513..682f175 100644
+--- a/notebooks/04_efficientnet_comparison.ipynb
++++ b/notebooks/04_efficientnet_comparison.ipynb
+@@ -24,8 +24,8 @@
+      "name": "stdout",
+      "output_type": "stream",
+      "text": [
+-      "Python: /Users/guillaume/Documents/EPFL/ML(Ma)/cs-433-ant-morphology/.venv/bin/python\n",
+-      "Automatic scales: not generated yet\n"
++      "Python: /opt/miniconda3/envs/bal/bin/python\n",
++      "Automatic scales: available\n"
+      ]
+     }
+    ],
+@@ -211,14 +211,6 @@
+       "EfficientNet-B0: predictions not available yet (/Users/guillaume/Documents/EPFL/ML(Ma)/cs-433-ant-morphology/data/saved/landmarks_efficientnet_b0/val/predictions.csv)\n",
+       "Run both validation exports to compare models; no scores are fabricated.\n"
+      ]
+-    },
+-    {
+-     "name": "stderr",
+-     "output_type": "stream",
+-     "text": [
+-      "/Users/guillaume/Documents/EPFL/ML(Ma)/cs-433-ant-morphology/src/utils/auto_scale.py:14: UserWarning: Automatic scale export missing: /Users/guillaume/Documents/EPFL/ML(Ma)/cs-433-ant-morphology/data/scale_auto.csv. Run the root 02_extract_scale.ipynb; automatic mm results are unavailable.\n",
+-      "  warnings.warn(\n"
+-     ]
+     }
+    ],
+    "source": [
+@@ -285,7 +277,7 @@
+  ],
+  "metadata": {
+   "kernelspec": {
+-   "display_name": ".venv (3.9.6)",
++   "display_name": "bal",
+    "language": "python",
+    "name": "python3"
+   },
+@@ -299,7 +291,7 @@
+    "name": "python",
+    "nbconvert_exporter": "python",
+    "pygments_lexer": "ipython3",
+-   "version": "3.9.6"
++   "version": "3.13.15"
+   }
+  },
+  "nbformat": 4,
+diff --git a/src/configs/ant_landmarks.yaml b/src/configs/ant_landmarks.yaml
+index d8f2fdf..4717365 100644
+--- a/src/configs/ant_landmarks.yaml
++++ b/src/configs/ant_landmarks.yaml
+@@ -2,6 +2,7 @@
+ # Run: python train.py -cn=ant_landmarks
+ defaults:
+   - model: landmark_resnet
++  - loss_function: landmark_coords
+   - writer: wandb
+   - metrics: ant_landmarks
+   - datasets: ant_landmarks
+@@ -17,11 +18,6 @@ lr_scheduler: # stepped every batch -> step_size = 1 epoch
+   _target_: torch.optim.lr_scheduler.StepLR
+   gamma: 0.95
+   step_size: ${trainer.epoch_len}
+-loss_function:
+-  _target_: src.loss.LandmarkLoss
+-  kind: smooth_l1
+-  beta: 0.01
+-  wl_weight: 0.0 # >0 to also penalize WL length error directly
+ writer:
+   project_name: "cs-433-ant-morphology"
+   run_name: "landmarks_resnet34"
+diff --git a/src/datasets/ant_landmarks.py b/src/datasets/ant_landmarks.py
+index b3a9b09..f834652 100644
+--- a/src/datasets/ant_landmarks.py
++++ b/src/datasets/ant_landmarks.py
+@@ -143,28 +143,27 @@ class AntLandmarkDataset(BaseDataset):
+         )
+         return part_index
+ 
+-    def __getitem__(self, ind):
++    def annotation(self, ind):
++        """Unaugmented landmarks, original dimensions and scale, without loading pixels."""
+         record = self._index[ind]
+         width, height = record["width"], record["height"]
++        size = torch.tensor([width, height], dtype=torch.float32)
++        return {
++            "landmarks": torch.tensor(record["landmarks_px"], dtype=torch.float32) / size.repeat(2),
++            "orig_size": size,
++            "px_per_mm": torch.tensor(record["px_per_mm"], dtype=torch.float32),
++            "wl_mm": torch.tensor(record["wl_mm"], dtype=torch.float32),
++            "image_name": record["image_name"],
++        }
+ 
+-        with Image.open(record["path"]) as img:
++    def __getitem__(self, ind):
++        instance_data = self.annotation(ind)
++        with Image.open(self._index[ind]["path"]) as img:
+             img = img.convert("RGB").resize(
+                 (self.img_size, self.img_size), Image.BILINEAR
+             )
+             image = torch.from_numpy(np.asarray(img).copy())
+-        image = image.permute(2, 0, 1).float() / 255.0
+-
+-        size = torch.tensor([width, height, width, height], dtype=torch.float32)
+-        landmarks = torch.tensor(record["landmarks_px"], dtype=torch.float32) / size
+-
+-        instance_data = {
+-            "image": image,
+-            "landmarks": landmarks,
+-            "orig_size": torch.tensor([width, height], dtype=torch.float32),
+-            "px_per_mm": torch.tensor(record["px_per_mm"], dtype=torch.float32),
+-            "wl_mm": torch.tensor(record["wl_mm"], dtype=torch.float32),
+-            "image_name": record["image_name"],
+-        }
++        instance_data["image"] = image.permute(2, 0, 1).float() / 255.0
+         if self.joint_transform is not None:
+             instance_data = self.joint_transform(instance_data)
+         return self.preprocess_data(instance_data)
