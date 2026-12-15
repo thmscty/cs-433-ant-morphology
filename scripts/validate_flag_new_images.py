@@ -6,8 +6,7 @@ For each CV fold k:
 - the images of fold k are predicted by the fold-k model only (the model
   that never saw them; the coordinates are checked against the existing
   out-of-fold val_errors.csv), with peak confidence and, for flip-trained
-  models, the mirrored pass. Check D needs several models per image and is
-  therefore not available.
+  models, the mirrored pass.
 - the reference tables are rebuilt WITHOUT the images of fold k (neither
   their mor_dig row nor their annotation is used), so no image is compared
   with itself. Only the genus (from mor_dig species) and the annotated scale
@@ -140,7 +139,6 @@ def summary(cmp, new, args, flip):
         f"{len(cmp)} annotated out-of-fold images, each predicted by the fold "
         "model that did not see it; references rebuilt without the fold. "
         f"Flip consistency: {'on' if flip else 'off (models not trained with flips)'}. "
-        "Check D: not available (one model per image). "
         f"OOF WL MAE {cmp['abs_wl_err_mm'].mean():.4f} mm, MAPE "
         f"{cmp['ape_pct'].mean():.2f}%.",
         "",

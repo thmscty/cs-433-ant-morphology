@@ -218,7 +218,7 @@ the level it used in `check_<X>_level`.
 
 ```bash
 # 1. once: outputs/analysis/flag_references/ (references.csv, body_lengths.csv,
-#    model_<runs>.csv for checks D and E, from 500 unannotated mor_dig images)
+#    model_<runs>.csv for check E, from 500 unannotated mor_dig images)
 python scripts/flag_new_images.py build-references --runs cv_heatmap_s1
 
 # 2. a folder of images, optionally with a CSV: image, genus or species, px_per_mm
@@ -245,11 +245,10 @@ this with `scripts/demo_images.txt`.
   segmentation: the oriented box of the largest blob. That box includes legs and
   the mount, so it has its own reference. The foreground segmentation fails on
   about 13% of the annotated images, which leaves B unscored for them.
-- **D, fold spread:** fold spread divided by the image diagonal, against the
-  same models on unannotated reference images. If a run has no model
-  reference, D uses the batch itself (at least 20 images).
 - **E, heatmap models only:** low peak confidence (softmax probability of the
-  heatmap peak), or a prediction that changes when the image is mirrored. The
+  heatmap peak), or a prediction that changes when the image is mirrored,
+  against the same models on unannotated reference images. If a run has no
+  model reference, E uses the batch itself (at least 20 images). The
   flip test runs only for models trained with horizontal flips
   (`cv_heatmap_aug_s1`). Models trained without flips fail on mirrored ants:
   their median flip distance is 8.8% of the diagonal for `cv_heatmap_s1`,
@@ -258,14 +257,13 @@ this with `scripts/demo_images.txt`.
 `flag_level` combines the checks: `high` when 2 or more checks fire, `review`
 when exactly 1 fires, `ok` when none does. `scale_error` takes priority: it needs
 the A ratio out of range while the pixel checks are clean: no B flag (WL/body
-is in pixels, so a wrong scale cannot trigger it) and no D or E flag. Summaries count it separately from `high` and
+is in pixels, so a wrong scale cannot trigger it) and no E flag. Summaries count it separately from `high` and
 `review`.
 
 **Validation** (`scripts/validate_flag_new_images.py`) runs the checks on the
 423 annotated out-of-fold images as if they were new. Each fold is predicted by
 the model that did not see it, and the references are rebuilt without that
-fold. The genus and the annotated scale are passed as metadata. Check D needs
-5 models per image, so it is not available here. Results are in
+fold. The genus and the annotated scale are passed as metadata. Results are in
 `outputs/analysis/flag_new_validation_<oof>/summary.md`. "Flagged" means
 `high` or `review`; `scale_error` was 0 on all three models.
 

@@ -17,7 +17,7 @@ Two subcommands:
         --csv path/to/meta.csv --out-name new_batch
 
 Checks (each records the reference level it used: genus / global / none, or
-model / batch / none for D and E):
+model / batch / none for E):
 
 A  WL vs genus range: robust z of log(pred WL mm) against the mor_dig WL of the
    genus (global if the genus is unknown or too small). Needs a scale.
@@ -29,19 +29,18 @@ B  WL / body length: pred WL px / body length px against true WL px / body
    (oriented bounding box of the largest foreground blob). The two sources
    have separate references because the foreground box includes legs,
    antennae and the mount. Works without a scale.
-D  Fold spread: mean distance of the fold endpoints to the median endpoint,
-   divided by the image diagonal, against the spread of the same models on
-   unannotated reference images (`model` level); against the current batch
-   if no model reference exists and the batch has >= --min-batch images.
 E  Heatmap models only: peak confidence (softmax probability of each
    heatmap's peak, minimum of the two endpoints) too LOW, or flip
    inconsistency (distance between the prediction and the prediction on the
-   mirrored image mapped back, / diagonal) too HIGH.
+   mirrored image mapped back, / diagonal) too HIGH. Against the same models
+   on unannotated reference images (`model` level); against the current
+   batch if no model reference exists and the batch has >= --min-batch
+   images.
 
 Robust z = 0.6745 (x - median) / MAD, with MAD floored at
---mad-floor * |median|. A and B are two-sided; D, E are one-sided.
+--mad-floor * |median|. A and B are two-sided; E is one-sided.
 flag_level: scale_error (A ratio beyond the limits against a genus-level
-reference while the pixel checks B, D, E are clean), high (>= 2 checks),
+reference while the pixel checks B and E are clean), high (>= 2 checks),
 review (1), ok (0).
 
 Output: outputs/analysis/<out_name>/flags.csv (one row per image).
@@ -70,7 +69,6 @@ COORDS = ("x1", "y1", "x2", "y2")
 FLAGS = {
     "A": "flag_A_wl_range",
     "B": "flag_B_wl_body",
-    "D": "flag_D_fold_spread",
     "E": "flag_E_heatmap",
 }
 
@@ -293,16 +291,13 @@ def build_data_references(mor_dig, annotated, body, exclude=()):
 
 def build_model_references(preds, sizes):
     """
-    Global reference of D and E values from predictions on unannotated
+    Global reference of E values from predictions on unannotated
     images. `<q>@ens` uses the 5-model averages (normal use); `<q>@1` pools
     the values of single models (used when only one model predicts, as in
     the out-of-fold validation).
     """
     diag = np.hypot(sizes[:, 0], sizes[:, 1])
     rows = []
-    if preds["points"].shape[0] > 1:
-        _, spread = ensemble_points(preds["points"])
-        rows += group_stats("fold_spread_rel@ens", spread / diag)
     if preds.get("confidence") is not None:
         conf = preds["confidence"]
         rows += group_stats("confidence@ens", conf.mean(axis=0))
@@ -379,12 +374,8 @@ def left_first(points):
 
 
 def ensemble_points(fold_points):
-    """Coordinate-wise median of (k, n, 4) points and mean distance to it."""
-    fold_points = left_first(fold_points)
-    median = np.median(fold_points, axis=0)
-    d1 = np.hypot(*(fold_points[..., :2] - median[None, :, :2]).transpose(2, 0, 1))
-    d2 = np.hypot(*(fold_points[..., 2:] - median[None, :, 2:]).transpose(2, 0, 1))
-    return median, ((d1 + d2) / 2).mean(axis=0)
+    """Coordinate-wise median of (k, n, 4) points, endpoints ordered left first."""
+    return np.median(left_first(fold_points), axis=0)
 
 
 def unflip(points):
@@ -475,11 +466,11 @@ def predict_images(paths, run_dirs, device, batch_size=16, flip=True, log_every=
 
 
 def prediction_table(names, preds):
-    """One row per image: ensemble prediction, fold points, D and E values."""
+    """One row per image: ensemble prediction, fold points, E values."""
     sizes, points = preds["sizes"], preds["points"]
     w, h = sizes[:, 0], sizes[:, 1]
     diag = np.hypot(w, h)
-    median, spread = ensemble_points(points)
+    median = ensemble_points(points)
     df = pd.DataFrame({"image": list(names), "width": w, "height": h})
     for i, c in enumerate(COORDS):
         df[f"pred_{c}"] = median[:, i]
@@ -488,8 +479,6 @@ def prediction_table(names, preds):
     )
     k = points.shape[0]
     df["n_models"] = k
-    df["fold_spread_px"] = spread if k > 1 else np.nan
-    df["fold_spread_rel"] = df["fold_spread_px"] / diag
     df["confidence"] = (
         preds["confidence"].mean(axis=0)
         if preds.get("confidence") is not None
@@ -586,25 +575,6 @@ def one_sided(
     return z, level, sign * np.nan_to_num(z) > z_thr
 
 
-def check_fold_spread_new(df, model_refs, z_thr, min_count, mad_floor, min_batch):
-    """Check D: fold spread / diagonal, high is bad."""
-    z, level, flag = one_sided(
-        df,
-        "fold_spread_rel",
-        model_refs,
-        "fold_spread_rel@ens",
-        z_thr,
-        min_count,
-        mad_floor,
-        min_batch,
-        +1,
-    )
-    df["z_fold_spread"] = z
-    df["check_D_level"] = level
-    df["flag_D_fold_spread"] = flag
-    return df
-
-
 def check_heatmap(df, model_refs, z_thr, min_count, mad_floor, min_batch):
     """
     Check E (heatmap models only): low peak confidence or high flip
@@ -651,7 +621,7 @@ def combine_new(df):
     """
     checks_fired, n_checks, flag_any and flag_level.
 
-    scale_error needs the pixel-only checks B, D and E to be clean: a wrong
+    scale_error needs the pixel-only checks B and E to be clean: a wrong
     scale cannot make them fire, so if one does the landmarks themselves
     look wrong.
     """
@@ -663,9 +633,7 @@ def combine_new(df):
     ]
     df["n_checks"] = df[cols].sum(axis=1)
     df["flag_any"] = df["n_checks"] > 0
-    pixels_ok = ~(
-        df["flag_B_wl_body"] | df["flag_D_fold_spread"] | df["flag_E_heatmap"]
-    )
+    pixels_ok = ~(df["flag_B_wl_body"] | df["flag_E_heatmap"])
     df["flag_level"] = np.select(
         [
             df["off_scale"].fillna(False) & pixels_ok,
@@ -695,14 +663,6 @@ def flag_table(pred, meta, body, refs, model_refs, args):
         args.scale_ratio_low,
     )
     df = check_wl_body(df, refs, args.z_threshold, args.min_genus_size, args.mad_floor)
-    df = check_fold_spread_new(
-        df,
-        model_refs,
-        args.z_threshold,
-        args.min_genus_size,
-        args.mad_floor,
-        args.min_batch,
-    )
     df = check_heatmap(
         df,
         model_refs,
@@ -737,10 +697,6 @@ OUTPUT_COLUMNS = [
     "wl_body_ratio",
     "z_wl_body",
     "check_B_level",
-    "fold_spread_px",
-    "fold_spread_rel",
-    "z_fold_spread",
-    "check_D_level",
     "confidence",
     "z_confidence",
     "flip_px",
@@ -823,7 +779,7 @@ def root_path(path):
 
 def model_pool(mor_dig, annotated, images_dir, exclude=()):
     """
-    Candidate images for the D/E model reference: mor_dig images the CV
+    Candidate images for the E model reference: mor_dig images the CV
     models never trained on (not annotated), not in `exclude`, on disk.
     """
     skip = {image_key(n) for n in annotated["image"]} | {image_key(n) for n in exclude}
@@ -1003,7 +959,7 @@ def cmd_flag(args):
         raise SystemExit("no images to flag")
     refs, model_refs = load_references(args.ref_dir, args.runs)
     if model_refs is None:
-        print(f"no model reference for {args.runs}: D and E use the batch itself")
+        print(f"no model reference for {args.runs}: E uses the batch itself")
     device = resolve_device(args.device)
     print(f"{len(names)} images, models {args.runs} on {device}")
     run_dirs = run_dirs_of(args.runs)
@@ -1037,7 +993,7 @@ def add_threshold_args(parser):
         "--min-batch",
         type=int,
         default=20,
-        help="D/E batch fallback needs this many images",
+        help="E batch fallback needs this many images",
     )
     parser.add_argument("--scale-ratio-high", type=float, default=5.0)
     parser.add_argument("--scale-ratio-low", type=float, default=0.3)
@@ -1051,7 +1007,7 @@ def parse_args(argv=None):
     b.add_argument(
         "--runs",
         default="cv_heatmap_s1",
-        help="also build the D/E model reference for these CV runs ('' to skip)",
+        help="also build the E model reference for these CV runs ('' to skip)",
     )
     b.add_argument("--n-model-images", type=int, default=500)
     b.add_argument("--seed", type=int, default=0)

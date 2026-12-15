@@ -176,14 +176,12 @@ class FlipTests(unittest.TestCase):
         self.assertEqual(
             set(q.index),
             {
-                "fold_spread_rel@ens",
                 "confidence@ens",
                 "confidence@1",
                 "flip_rel@ens",
                 "flip_rel@1",
             },
         )
-        self.assertAlmostEqual(q.loc["fold_spread_rel@ens", "median"], 0.5 / 50)
         self.assertEqual(q.loc["confidence@1", "n"], 6)
 
 
@@ -394,7 +392,6 @@ class FlagTableTests(unittest.TestCase):
         refs = refs_frame(rows)
         model_refs = refs_frame(
             [
-                stats("fold_spread_rel@ens", "global", None, 500, 0.003, 0.001),
                 stats("confidence@ens", "global", None, 500, 0.037, 0.001),
             ]
         )
@@ -409,8 +406,6 @@ class FlagTableTests(unittest.TestCase):
                 pred_y2=[400.0],
                 pred_wl_px=[300.0],
                 n_models=[5],
-                fold_spread_px=[2.0],
-                fold_spread_rel=[0.0016],
                 confidence=[0.037],
                 flip_px=[np.nan],
                 flip_rel=[np.nan],
@@ -424,8 +419,8 @@ class FlagTableTests(unittest.TestCase):
         row = df.iloc[0]
         self.assertEqual(row["flag_level"], "ok")
         self.assertEqual(
-            [row[f"check_{k}_level"] for k in "ABDE"],
-            ["global", "global", "model", "model"],
+            [row[f"check_{k}_level"] for k in "ABE"],
+            ["global", "global", "model"],
         )
 
 
