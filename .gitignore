@@ -1,8 +1,11 @@
+# Python and virtual environments
 __pycache__/
 *.py[cod]
-.venv
+.venv/
 venv/
 .env
+
+# Notebook and development caches
 .ipynb_checkpoints/
 .pytest_cache/
 .ruff_cache/
@@ -10,14 +13,19 @@ venv/
 .DS_Store
 .worktrees/
 
-# Keep raw lab files, checkpoints and generated results local.
-!data/images/
-data/images/*
-!data/images/.gitkeep
-outputs/*
-!outputs/.gitkeep
+# Raw photographs and segmentation masks
+/data/images/*
+!/data/images/.gitkeep
+saved/*
+
+# Include the trained scale detector
+!/saved/scale_yolov8n/weights/best.pt
+
+# Local training artifacts
+/saved/.archive/
+/saved/*/VALIDATION_PENDING
 wandb/
-*.pt
-*.pth
-*.onnx
+outputs/*
+
+# Local archives
 *.zip

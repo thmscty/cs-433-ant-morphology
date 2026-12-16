@@ -29,18 +29,6 @@ def draw_segment(ax, p, color, label=None, lw=2, ms=5, **kw):
     )
 
 
-def plot_folds(ax, img, scale, row):
-    """Image with the fold predictions of a flags.csv row and their median."""
-    ax.imshow(img)
-    for i in range(int(row["n_models"])):
-        p = np.array([row[f"fold{i}_{c}"] for c in COORDS]) * scale
-        draw_segment(ax, p, f"C{i}", f"fold {i}", lw=1, ms=4)
-    median = np.array([row[f"pred_{c}"] for c in COORDS]) * scale
-    draw_segment(ax, median, "white", "median", lw=1.5, ms=3, ls=":")
-    ax.legend(fontsize=7, loc="lower right")
-    ax.set_axis_off()
-
-
 def oriented_box(mask):
     """Corners of the oriented bounding box whose long side is the body length."""
     from scripts.flag_new_images import mask_axes

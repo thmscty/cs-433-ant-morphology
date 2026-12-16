@@ -15,7 +15,7 @@ run_trial() {
     fi
     local folder="saved/$run"
     local predictions="data/saved/$run/val/predictions.csv"
-    if [[ ! -f "$folder/TRAINED" ]]; then
+    if [[ ! -f "$folder/TRAINED" || ! -s "$folder/model_best.pth" ]]; then
         echo "$(date) Training $run"
         "$python_bin" train.py -cn=ant_landmarks_heatmap_augmented \
             "writer.run_name=$run" writer.mode=disabled \
@@ -29,6 +29,9 @@ run_trial() {
     fi
     if [[ -f "$folder/VALIDATION_PENDING" || ! -s "$predictions" || "$folder/model_best.pth" -nt "$predictions" ]]; then
         touch "$folder/VALIDATION_PENDING"
+        if [[ -f "$predictions" ]]; then
+            mv "$predictions" "$(mktemp "$logs/$run.previous.XXXXXX")"
+        fi
         echo "$(date) Validating $run"
         "$python_bin" inference.py -cn=inference_ant_heatmap_augmented model.pretrained=false \
             "inferencer.from_pretrained=$folder/model_best.pth" "inferencer.save_path=$run" \
