@@ -1,4 +1,7 @@
-# Additional packages for live detection and OCR in notebook 02
+# Additional dependencies for live scale extraction
+# and YOLO detector training (notebook 02).
+
 ultralytics==8.4.237
 paddleocr==3.7.0
 onnxruntime==1.19.2
+paddlepaddle==3.0.0
