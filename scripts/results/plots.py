@@ -1,5 +1,6 @@
 """Figures for notebook 10. All comparisons use the same colors and original pixel coordinates."""
 
+import textwrap
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -8,6 +9,7 @@ from PIL import Image
 
 from scripts import flag_new_images as qc
 from scripts import plot_flags
+from scripts.evaluate_test import bootstrap_ci
 from scripts.results.analysis import DATA, MODELS, PHOTOS, XY
 from scripts.results.review import LEVELS
 
@@ -25,6 +27,24 @@ COLORS = {
 }
 EBNET = ("ebnet_full", "ebnet")
 PERCENTILES = (0.1, 0.5, 0.9)
+REPORT_RC = {
+    "pdf.fonttype": 42,  # embed real fonts: text stays vector and sharp
+    "ps.fonttype": 42,
+    "font.size": 8,
+    "savefig.dpi": 300,
+}
+REPORT_LABELS = {
+    "mean": "Mean landmarks (M)",
+    "linear": "ResNet-34 linear (L)",
+    "wl005": "Linear + WL loss",
+    "augmented": "MLP + geo",
+    "heatmap": "Heatmap (H)",
+    "heatmap_augmented": "Heatmap + geo",
+    "efficientnet": "EffNet-B0 linear (EN)",
+    "efficientnet_augmented": "EffNet-B0 MLP + geo",
+    "ebnet_full": "EB-Net 192×256",
+    "ebnet": "EB-Net 96×128",
+}
 
 
 def show_segment(ax, xy, style, label=None, **kwargs):
@@ -359,13 +379,7 @@ def gallery(photos, peaks, decisions, demo_scales, labels, test_truth, out_dir):
     Saves ``fig_gallery.pdf`` (vector text) and ``fig_gallery.png`` (300 dpi) to out_dir.
     """
     out_dir = Path(out_dir)
-    rc = {
-        "pdf.fonttype": 42,  # embed real fonts: text stays vector and sharp
-        "ps.fonttype": 42,
-        "font.size": 8,
-        "savefig.dpi": 300,
-    }
-    with plt.rc_context(rc):
+    with plt.rc_context(REPORT_RC):
         manual = labels.set_index("image")
         letters = "abcd"
         fig, axes = plt.subplots(
@@ -457,28 +471,82 @@ def paired_errors(truth, residuals, pairs):
     plt.show()
 
 
-def length_agreement(truth, exports, keys):
-    fig, axes = plt.subplots(
-        1,
-        len(keys),
-        figsize=(10.4, 3.3),
-        constrained_layout=True,
-        sharex=True,
-        sharey=True,
-    )
-    limit = 1.05 * max(truth.wl_mm.max(), *(exports[k].pred_wl_mm.max() for k in keys))
-    for ax, key in zip(np.atleast_1d(axes), keys):
-        pred = exports[key].loc[truth.index, "pred_wl_mm"]
-        ax.plot([0, limit], [0, limit], "--", color="#777", lw=0.9)
-        ax.scatter(truth.wl_mm, pred, color=COLORS[key], alpha=0.66, s=16, lw=0)
-        ax.set(
-            aspect="equal",
-            xlabel="Manual length (mm)",
-            xlim=(0, limit),
-            ylim=(0, limit),
+def length_agreement(truth, exports, keys, out_path=None):
+    """Predicted against manual Weber's length, one panel per model.
+
+    With out_path, draws the one-column report version (3.5 in wide, vector fonts)
+    and saves it as PDF plus a 300-dpi PNG.
+    """
+    report = out_path is not None
+    with plt.rc_context(REPORT_RC if report else {}):
+        fig, axes = plt.subplots(
+            1,
+            len(keys),
+            figsize=(3.5, 2.1) if report else (10.4, 3.3),
+            constrained_layout=True,
+            sharex=True,
+            sharey=True,
         )
-        ax.set_title(MODELS[key], fontsize=10)
-    np.atleast_1d(axes)[0].set_ylabel("Predicted length (mm)")
+        limit = 1.05 * max(
+            truth.wl_mm.max(), *(exports[k].pred_wl_mm.max() for k in keys)
+        )
+        for ax, key in zip(np.atleast_1d(axes), keys):
+            pred = exports[key].loc[truth.index, "pred_wl_mm"]
+            ax.plot([0, limit], [0, limit], "--", color="#777", lw=0.9)
+            ax.scatter(truth.wl_mm, pred, color=COLORS[key], alpha=0.66, s=16, lw=0)
+            ax.set(
+                aspect="equal",
+                xlabel="Manual length (mm)",
+                xlim=(0, limit),
+                ylim=(0, limit),
+            )
+            if report:
+                ax.set_title(textwrap.fill(MODELS[key], 18), fontsize=8)
+            else:
+                ax.set_title(MODELS[key], fontsize=10)
+        np.atleast_1d(axes)[0].set_ylabel("Predicted length (mm)")
+        if report:
+            out_path = Path(out_path)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(out_path.with_suffix(".pdf"), bbox_inches="tight")
+            fig.savefig(out_path.with_suffix(".png"), dpi=300, bbox_inches="tight")
+    plt.show()
+
+
+def validation_mae(
+    residuals, out_path=None, highlight=("heatmap", "heatmap_augmented")
+):
+    """Validation WL MAE per model with 95% percentile-bootstrap intervals (one column)."""
+    keys = list(REPORT_LABELS)
+    errors = residuals[keys].abs()
+    mae = errors.mean()
+    ci = np.array([bootstrap_ci(errors[k]) for k in keys])  # (low, high) per model
+    xerr = np.abs(ci.T - mae.to_numpy())
+    rc = {
+        **REPORT_RC,
+        "font.family": "serif",
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+    }
+    with plt.rc_context(rc):
+        fig, ax = plt.subplots(figsize=(3.5, 2.6), constrained_layout=True)
+        colors = ["#2563a6" if k in highlight else "#929ba6" for k in keys]
+        y = np.arange(len(keys))
+        ax.barh(y, mae, height=0.65, color=colors)
+        ax.errorbar(
+            mae, y, xerr=xerr, fmt="none", ecolor="black", elinewidth=0.8, capsize=2
+        )
+        for yi, high, value in zip(y, ci[:, 1], mae):
+            ax.text(high + 0.003, yi, f"{value:.4f}", va="center", fontsize=7)
+        ax.set_yticks(y, [REPORT_LABELS[k] for k in keys])
+        ax.invert_yaxis()
+        ax.set_xlim(0, 1.2 * ci[:, 1].max())
+        ax.set_xlabel("Validation MAE of WL (mm)\nerror bars: 95% bootstrap CI")
+        if out_path is not None:
+            out_path = Path(out_path)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(out_path.with_suffix(".pdf"), bbox_inches="tight")
+            fig.savefig(out_path.with_suffix(".png"), dpi=300, bbox_inches="tight")
     plt.show()
 
 
@@ -506,7 +574,7 @@ def review_signals(morph, example):
     plt.show()
 
 
-def heatmap_grid(table):
+def heatmap_grid(table, out_path=None):
     """Compare every pair of learning rate and target width on a common MAE scale."""
     values = table["MAE (mm)"]
     fig, axes = plt.subplots(1, 2, figsize=(8.2, 3.2), constrained_layout=True)
@@ -547,4 +615,10 @@ def heatmap_grid(table):
                 )
     axes[0].set_ylabel("Target σ (grid cells)")
     fig.colorbar(image, ax=axes, label="Validation MAE (mm)", shrink=0.9)
+    if out_path is not None:
+        out_path = Path(out_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with plt.rc_context({"pdf.fonttype": 42}):
+            fig.savefig(out_path.with_suffix(".png"), dpi=300, bbox_inches="tight")
+            fig.savefig(out_path.with_suffix(".pdf"), bbox_inches="tight")
     plt.show()
