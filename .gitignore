@@ -17,7 +17,6 @@ data/images/*
 outputs/*
 !outputs/.gitkeep
 wandb/
-*.log
 *.pt
 *.pth
 *.onnx
