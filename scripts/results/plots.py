@@ -357,6 +357,84 @@ def decisions(photos, demo_scales, decisions, manual, output=None):
     plt.show()
 
 
+def gallery(photos, peaks, decisions, demo_scales, labels, test_truth, out_dir):
+    """Report figure 3: the four test examples, 3 rows x 4 columns.
+
+    Saves ``fig_gallery.pdf`` (vector text) and ``fig_gallery.png`` (300 dpi) to out_dir.
+    """
+    out_dir = Path(out_dir)
+    rc = {
+        "pdf.fonttype": 42,  # embed real fonts: text stays vector and sharp
+        "ps.fonttype": 42,
+        "font.size": 8,
+        "savefig.dpi": 300,
+    }
+    with plt.rc_context(rc):
+        manual = labels.set_index("image")
+        letters = "abcd"
+        fig, axes = plt.subplots(
+            3,
+            4,
+            figsize=(7.16, 4.8),
+            dpi=200,
+            constrained_layout=True,
+            gridspec_kw={"height_ratios": [1, 1, 0.55]},
+        )
+        for k, (name, im) in enumerate(photos.items()):
+            W, H = im.size
+            r, lab, sc = decisions.loc[name], manual.loc[name], demo_scales.loc[name]
+            gt = np.asarray(test_truth.loc[name, "landmarks_px"], dtype=float).reshape(
+                2, 2
+            )
+            pr = r[XY].to_numpy(dtype=float).reshape(2, 2)
+
+            # Row 1: photo with manual (teal) and predicted (orange) endpoints
+            ax = axes[0, k]
+            ax.imshow(im)
+            ax.plot(*gt.T, "o-", color="#007989", lw=1.5, ms=3, label="Manual")
+            ax.plot(*pr.T, "x-", color="darkorange", lw=1.5, ms=4, label="Predicted")
+            value = (
+                "no scale"
+                if r.missing_scale
+                else f"{r.pred_wl_mm:.3f} mm (manual {test_truth.loc[name, 'wl_mm']:.3f})"
+            )
+            ax.set_title(
+                f"({letters[k]}) {name.replace('_p_1.jpg', '')}\n{value}\n{trigger(r)}",
+                fontsize=8,
+            )
+
+            # Row 2: predicted heatmap (max over the two endpoints) over the photo
+            ax = axes[1, k]
+            ax.imshow(im.convert("L"), cmap="gray")
+            hm = np.asarray(
+                peaks[k].detach() if hasattr(peaks[k], "detach") else peaks[k],
+                dtype=float,
+            )
+            ax.imshow(hm / hm.max(), extent=(0, W, H, 0), cmap="magma", alpha=0.6)
+
+            # Row 3: scale-bar crop around the manual clicks, with the stored reading
+            ax = axes[2, k]
+            x = np.array([lab.X1_scale, lab.X2_scale])
+            y = H - np.array([lab.Y1_scale, lab.Y2_scale])
+            pad = max(65, np.ptp(x) * 0.4)
+            ax.imshow(im)
+            ax.plot(x, y, "o-", color="#007989", lw=1.5, ms=2)
+            ax.set_xlim(max(0, x.min() - pad), min(W, x.max() + pad))
+            ax.set_ylim(min(H, y.max() + pad), max(0, y.min() - pad))
+            ax.set_title(
+                f"auto {sc.len_px:g} px, OCR {sc.legend_raw!r}\n"
+                f"manual {np.hypot(np.ptp(x), np.ptp(y)):.0f} px, {lab.scale:g} mm",
+                fontsize=8,
+            )
+        for ax in axes.flat:
+            ax.axis("off")
+        axes[0, 0].legend(loc="lower left", fontsize=7, frameon=False)
+        fig.savefig(out_dir / "fig_gallery.pdf", bbox_inches="tight")  # for Overleaf
+        fig.savefig(out_dir / "fig_gallery.png", dpi=300, bbox_inches="tight")
+    plt.close(fig)  # the returned Figure is displayed once by the notebook
+    return fig
+
+
 def paired_errors(truth, residuals, pairs):
     """Percentage errors for each specimen against the same reference photograph."""
     pct = 100 * residuals.abs().div(truth.wl_mm, axis="index")
