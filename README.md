@@ -24,7 +24,7 @@ data/
 └── images/
     ├── original/                  # 3,542 JPG photographs
     ├── mask/                      # 3,542 PNG masks
-    └── vizualize/                 # 3,542 PNG 
+    └── vizualize/                 # 3,542 PNG
 
 saved/
 ├── final804_linear/

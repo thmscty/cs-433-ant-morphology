@@ -22,7 +22,9 @@ def fit_mean_landmarks(train):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--annotations", default="data/WL_digitalized_new.csv", help="digitalize.R export"
+        "--annotations",
+        default="data/WL_digitalized_new.csv",
+        help="digitalize.R export",
     )
     parser.add_argument(
         "--name", default="final804_mean", help="export folder under data/saved/"
