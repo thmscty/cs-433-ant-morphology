@@ -62,28 +62,26 @@ def generate_id(length: int = 8) -> str:
 
 
 def log_git_commit_and_patch(save_dir):
-    """
-    Log current git commit and patch to save dir.
-    Improves reproducibility by allowing to run the same code version:
-        git checkout commit_hash_from_commit_path
-        git apply patch_path
-
-    If you created new files and want to have them in patch,
-    stage them via git add before running the script.
-
-    Patch can be applied via the following command:
-        git apply patch_path
-
-    Args:
-        save_dir (Path): directory to save patch and commit in
-    """
+    """Record the commit and tracked changes outside the run and export folders."""
     print("Logging git commit and patch...")
     commit_path = save_dir / "git_commit.txt"
     patch_path = save_dir / "git_diff.patch"
     with commit_path.open("w") as f:
         subprocess.call(["git", "rev-parse", "HEAD"], stdout=f)
     with patch_path.open("w") as f:
-        subprocess.call(["git", "diff", "HEAD"], stdout=f)
+        # Do not recursively embed earlier runs' patches in each new run.
+        subprocess.call(
+            [
+                "git",
+                "diff",
+                "HEAD",
+                "--",
+                ".",
+                ":(exclude)saved",
+                ":(exclude)data/saved",
+            ],
+            stdout=f,
+        )
 
 
 def resume_config(save_dir):
@@ -119,10 +117,28 @@ def saving_init(save_dir, config):
         elif config.trainer.override:
             print(f"Overriding save directory '{save_dir}'...")
             shutil.rmtree(str(save_dir))
-        elif not config.trainer.override:
-            raise ValueError(
-                "Save directory exists. Change the name or set override=True"
-            )
+        else:
+            # A clone includes the completed run's metadata but omits the weights.
+            metadata = {
+                "config.yaml",
+                "info.log",
+                "git_commit.txt",
+                "git_diff.patch",
+            }
+            files = {p.name for p in save_dir.iterdir()}
+            archived = (save_dir / "TRAINED").is_file() or metadata <= files
+            metadata.add("TRAINED")
+            checkpoint = save_dir / "model_best.pth"
+            if checkpoint.is_file() and checkpoint.stat().st_size == 0:
+                metadata.add(checkpoint.name)
+            archive = save_dir.parent / ".archive" / save_dir.name
+            if not archived or files - metadata or archive.exists():
+                raise ValueError(
+                    f"Save directory exists: {save_dir}. Choose a new run name."
+                )
+            archive.parent.mkdir(exist_ok=True)
+            save_dir.rename(archive)
+            print(f"Preserved archived metadata in {archive}")
 
     save_dir.mkdir(exist_ok=True, parents=True)
 

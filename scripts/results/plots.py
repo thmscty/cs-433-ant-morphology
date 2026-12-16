@@ -320,7 +320,7 @@ def heatmaps(photos, red, maps):
     plt.show()
 
 
-def decisions(photos, demo_scales, decisions, manual):
+def decisions(photos, demo_scales, decisions, manual, output=None):
     """The export retains bar length but no box. Locate the crop with the manual clicks."""
     fig, axes = plt.subplots(
         len(photos),
@@ -350,6 +350,10 @@ def decisions(photos, demo_scales, decisions, manual):
         scene.set_title(f"{name} · {value}\n{trigger(r)}", fontsize=9)
         zoom.axis("off")
         scene.axis("off")
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        for ext in ("pdf", "png"):
+            fig.savefig(output.with_suffix(f".{ext}"), dpi=300, bbox_inches="tight")
     plt.show()
 
 
@@ -408,6 +412,8 @@ def review_signals(morph, example):
     """Catalogue context on the left and a scale-free check on one specimen on the right."""
     fig, (genera, body) = plt.subplots(1, 2, figsize=(10, 3.1), constrained_layout=True)
     plot_flags.wl_boxplot(genera, morph.WL, morph.species.map(qc.genus_of))
+    genera.set_xticks([0.5, 1, 2, 4, 8], ["0.5", "1", "2", "4", "8"])
+    genera.xaxis.set_minor_formatter(plt.NullFormatter())
     genera.set_xlabel("Catalogue WL (mm, log scale)")
     genera.set_title("Ten most represented genera", fontsize=10)
     with Image.open(

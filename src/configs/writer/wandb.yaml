@@ -3,6 +3,6 @@ project_name: "cs-433-ant-morphology"
 entity: null
 run_name: "testing"
 mode: "offline"
-loss_names: ["loss"] # which losses to log (useful for multi-loss tasks, s.a. GANs)
+loss_names: ["loss"]
 log_checkpoints: False # set to True if you want to log save_dir with checkpoints to W&B
 id_length: 8 # length of the run_id

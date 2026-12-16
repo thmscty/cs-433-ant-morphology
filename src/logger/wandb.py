@@ -158,25 +158,6 @@ class WandBWriter:
             {self._object_name(image_name): self.wandb.Image(image)}, step=self.step
         )
 
-    def add_audio(self, audio_name, audio, sample_rate=None):
-        """
-        Log an audio to the experiment tracker.
-
-        Args:
-            audio_name (str): name of the audio to use in the tracker.
-            audio (Path | ndarray): audio in the WandB-friendly format.
-            sample_rate (int): audio sample rate.
-        """
-        audio = audio.detach().cpu().numpy().T
-        self.wandb.log(
-            {
-                self._object_name(audio_name): self.wandb.Audio(
-                    audio, sample_rate=sample_rate
-                )
-            },
-            step=self.step,
-        )
-
     def add_text(self, text_name, text):
         """
         Log text to the experiment tracker.
@@ -220,12 +201,3 @@ class WandBWriter:
             {self._object_name(table_name): self.wandb.Table(dataframe=table)},
             step=self.step,
         )
-
-    def add_images(self, image_names, images):
-        raise NotImplementedError()
-
-    def add_pr_curve(self, curve_name, curve):
-        raise NotImplementedError()
-
-    def add_embedding(self, embedding_name, embedding):
-        raise NotImplementedError()

@@ -47,15 +47,23 @@ def test_dataset(cfg):
     ds_cfg = cfg.datasets.val
     if ds_cfg.get("n_folds", ds_cfg.get("cv_folds")) is not None:
         raise ValueError("expected a fixed-split run, got a cross-validation fold")
+    # The final recipe leaves the image path and split settings to the dataset.
+    options = {
+        key: ds_cfg[key]
+        for key in (
+            "annotations_path",
+            "images_dir",
+            "split",
+            "split_seed",
+            "min_wl_px",
+        )
+        if key in ds_cfg
+    }
     return AntLandmarkDataset(
         part="test",
-        annotations_path=ds_cfg.annotations_path,
-        images_dir=ds_cfg.images_dir,
         img_size=int(cfg.img_size),
-        split=list(ds_cfg.split),
-        split_seed=ds_cfg.split_seed,
-        min_wl_px=ds_cfg.min_wl_px,
         instance_transforms=instantiate(cfg.transforms.instance_transforms.inference),
+        **options,
     )
 
 

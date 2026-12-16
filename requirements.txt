@@ -1,6 +1,8 @@
-# Local evaluation and notebooks (Python 3.9)
+# Landmark training and reproducible replay (Python 3.9.6). See README for the final analysis kernel.
 numpy==1.26.4
 pandas==2.3.3
+rdata==0.11.2; python_version < "3.11"
+rdata==1.1.0; python_version >= "3.11"
 matplotlib==3.9.4
 pillow==11.3.0
 opencv-python==4.11.0.86

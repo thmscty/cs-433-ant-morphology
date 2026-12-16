@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 from PIL import Image, ImageDraw
 
@@ -41,7 +42,9 @@ class ExpandedSplitTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.images = Path(tmp.name)
+        self.root = Path(tmp.name)
+        self.images = self.root / "data/images/original"
+        self.images.mkdir(parents=True)
         self.labels = pd.read_csv(analysis.ANNOTATIONS)
         photo = Image.new("L", (4, 4))
         for name in self.labels.image:
@@ -74,6 +77,19 @@ class ExpandedSplitTests(unittest.TestCase):
             names = sorted(row["image_name"] for row in ds._index)
             digest = hashlib.sha256("\n".join(names).encode()).hexdigest()
             self.assertEqual((len(names), digest), expected)
+
+    def test_final_training_config_uses_effective_test_defaults(self):
+        with initialize_config_dir(
+            version_base=None, config_dir=str(analysis.ROOT_PATH / "src/configs")
+        ):
+            cfg = compose(config_name="final_train")
+        self.assertNotIn("test", cfg.datasets)
+        cfg.datasets.val.annotations_path = self.options["annotations_path"]
+        with patch("src.datasets.ant_landmarks.ROOT_PATH", self.root):
+            ds = checkpoint_dataset(cfg)
+        names = sorted(row["image_name"] for row in ds._index)
+        digest = hashlib.sha256("\n".join(names).encode()).hexdigest()
+        self.assertEqual((len(names), digest), self.expected["test"])
 
     def test_missing_training_photo_stops_every_split_before_permutation(self):
         missing = training_rows(self.labels).image.iloc[0]

@@ -55,7 +55,7 @@ def annotations(dataset):
 
 def read_export(folder):
     path = DATA / "saved" / folder / "val/predictions.csv"
-    if folder == "final804_heatmap_augmented" or folder.startswith("grid804_"):
+    if folder.startswith(("final804_", "grid804_")):
         run = ROOT_PATH / "saved" / folder
         checkpoint = run / "model_best.pth"
         if (run / "VALIDATION_PENDING").exists() or (
@@ -165,29 +165,6 @@ def training_costs():
         pd.DataFrame.from_dict(costs, orient="index"),
         cpu.machine.unique(),
     )
-
-
-def historical_scores():
-    folders = {
-        "mean": "mean_landmarks",
-        "linear": "comparison_baseline40",
-        "wl005": "wl_weight_005",
-        "augmented": "comparison_augmented",
-        "efficientnet": "comparison_efficientnet",
-        "efficientnet_augmented": "comparison_efficientnet_augmented",
-        "heatmap": "comparison_heatmap",
-        "heatmap_augmented": "comparison_heatmap_augmented",
-        "early": "baseline_review",
-    }
-    errors = {}
-    for key, folder in folders.items():
-        frame = read_export(folder).sort_index()
-        errors[MODELS.get(key, "ResNet-34 linear (earlier run)")] = (
-            frame.pred_wl_mm - frame.true_wl_mm
-        ).abs()
-    table = pd.DataFrame(errors)
-    assert len(table) == 75 and table.notna().all().all()
-    return table.mean().sort_values().to_frame("Original validation MAE (mm), n=75")
 
 
 def paired_intervals(differences):

@@ -23,17 +23,26 @@ for recipe in heatmap linear wl005 augmented efficientnet efficientnet_augmented
         *) config="ant_landmarks_$recipe"; infer="inference_ant_$recipe" ;;
     esac
     run=final804_$recipe
-    if [[ ! -f "saved/$run/TRAINED" ]]; then
+    folder="saved/$run"
+    predictions="data/saved/$run/val/predictions.csv"
+    if [[ ! -f "$folder/TRAINED" || ! -s "$folder/model_best.pth" ]]; then
         "$python_bin" train.py "-cn=$config" "writer.run_name=$run" \
             writer.mode=disabled trainer.epoch_len=70 trainer.save_period=1000 \
             "datasets.train.annotations_path=$annotations" "datasets.val.annotations_path=$annotations" \
             '~datasets.test' "${shared[@]}" "${extra[@]}" > "outputs/final804/$recipe.train.log" 2>&1
-        touch "saved/$run/TRAINED"
+        test -s "$folder/model_best.pth"
+    fi
+    touch "$folder/VALIDATION_PENDING" "$folder/TRAINED"
+    # A successful process must actually produce a new export.
+    if [[ -f "$predictions" ]]; then
+        mv "$predictions" "$(mktemp "outputs/final804/$recipe.previous.XXXXXX")"
     fi
     "$python_bin" inference.py "-cn=$infer" model.pretrained=false \
         "inferencer.from_pretrained=saved/$run/model_best.pth" "inferencer.save_path=$run" \
         inferencer.trusted_checkpoint=true "datasets.val.annotations_path=$annotations" \
         '~datasets.test' "${shared[@]}" > "outputs/final804/$recipe.val.log" 2>&1
+    test -s "$predictions"
+    unlink "$folder/VALIDATION_PENDING"
 done
 # Mean-landmark baseline on the same split (notebook 10 reads data/saved/final804_mean).
 "$python_bin" mean_landmark_baseline.py --annotations "$annotations" --name final804_mean \
