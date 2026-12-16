@@ -11,8 +11,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.finalize_scale import training_rows
-from src.utils import scale_yolo as y
+from scripts.finalize_scale import training_rows  # noqa: E402
+from src.utils import scale_yolo as y  # noqa: E402
 
 
 def cache_key(weights, paths):
