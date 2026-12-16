@@ -1,4 +1,4 @@
-"""Figures for notebook 10. All comparisons use the same colors and original pixel coordinates."""
+"""Figures for notebook 06. All comparisons use the same colors and original pixel coordinates."""
 
 import textwrap
 from pathlib import Path

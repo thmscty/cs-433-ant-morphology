@@ -501,7 +501,7 @@ class HelperTests(unittest.TestCase):
 def notebook_check(
     name, quantity, value, table, genus, min_n, floor, log, saved_z, fired
 ):
-    """check() as defined in notebook 09 before it moved to plot_flags.check_row."""
+    """check() as defined in notebook 05 before it moved to plot_flags.check_row."""
     from scripts import flag_new_images as fn
 
     med, mad, level, n = fn.lookup(table, quantity, genus, min_n)
@@ -521,7 +521,7 @@ def notebook_check(
 
 
 def notebook_genus_table(refs):
-    """The genus table of notebook 09 before it moved to plot_flags."""
+    """The genus table of notebook 05 before it moved to plot_flags."""
     wide = refs[refs["level"] == "genus"].pivot(
         index="genus", columns="quantity", values=["n", "median", "mad"]
     )
@@ -537,7 +537,7 @@ def notebook_genus_table(refs):
 
 
 class PlotFlagsTableTests(unittest.TestCase):
-    """plot_flags.check_row / genus_reference_table match the notebook 09 code."""
+    """plot_flags.check_row / genus_reference_table match the notebook 05 code."""
 
     def setUp(self):
         rng = np.random.default_rng(0)

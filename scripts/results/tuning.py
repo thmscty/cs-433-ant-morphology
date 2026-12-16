@@ -1,4 +1,4 @@
-"""Validate the 18 training runs and export their validation scores for notebook 10."""
+"""Validate the 18 training runs and export their validation scores for notebook 06."""
 
 from itertools import product
 

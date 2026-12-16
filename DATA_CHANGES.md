@@ -34,7 +34,7 @@ The current export originates from commit `bd1b7fc` and is used throughout the f
 
 The previous export is byte-identical to `dcbcc3b:data/scale_auto.csv` and is retained for historical comparisons. Its acceptance rules used the original 500 annotations, including photographs subsequently assigned to the expanded test set.
 
-See notebook 02 for the extraction methodology, notebook 10 for the calibration comparison and the [README](README.md) for reproduction instructions.
+See notebook 02 for the extraction methodology, notebook 06 for the calibration comparison and the [README](README.md) for reproduction instructions.
 
 ## 3. Historical calibration corrections
 
@@ -89,4 +89,4 @@ The annotated landmarks and scale-bar clicks appeared consistent with the photog
 
 The discrepancies may reflect differences in measurement procedures or specimen identity. The inspection of `lacment323199_p_1.jpg` also raised uncertainty about caste identification, which remains unconfirmed.
 
-Catalogue measurements are therefore treated as an additional reference rather than error-free ground truth. A broader comparison between catalogue, manually digitised and automatically predicted measurements is presented in notebook 10.
+Catalogue measurements are therefore treated as an additional reference rather than error-free ground truth. A broader comparison between catalogue, manually digitised and automatically predicted measurements is presented in notebook 06.

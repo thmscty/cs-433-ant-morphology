@@ -1,4 +1,4 @@
-"""Scale reading and review decisions for the selected heatmap in notebook 10."""
+"""Scale reading and review decisions for the selected heatmap in notebook 06."""
 
 import numpy as np
 import pandas as pd

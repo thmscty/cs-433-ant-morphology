@@ -1,4 +1,4 @@
-"""Catalogue agreement and QC for section 9 of notebook 10."""
+"""Catalogue agreement and QC for section 9 of notebook 06."""
 
 import hashlib
 import json

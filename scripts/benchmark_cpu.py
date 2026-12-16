@@ -1,6 +1,6 @@
 """Median CPU inference time per image of saved checkpoints.
 
-Protocol (as reported in notebook 10): one batch of eight preprocessed validation images,
+Protocol (as reported in notebook 06): one batch of eight preprocessed validation images,
 two warm-up passes, then seven timed forward passes with at most four threads. Image
 loading and preprocessing are not timed. The result depends on the machine, which is
 written next to each timing.

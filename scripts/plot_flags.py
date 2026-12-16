@@ -1,4 +1,4 @@
-"""QC figures and reference tables for notebooks 09 and 10."""
+"""QC figures and reference tables for notebooks 05 and 06."""
 
 import numpy as np
 from PIL import Image

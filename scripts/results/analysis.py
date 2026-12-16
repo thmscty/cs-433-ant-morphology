@@ -1,4 +1,4 @@
-"""Paired comparisons for the fixed splits used in notebook 10."""
+"""Paired comparisons for the fixed splits used in notebook 06."""
 
 import re
 

@@ -4,7 +4,7 @@ EPFL CS-433 · Ant morphology project in collaboration with the Bertelsmeier Gro
 
 We estimate Weber’s length (WL) from ant profile photographs using CNN-based landmark prediction and automatic scale extraction. YOLOv8n locates the scale bar, geometric refinement measures its length and PaddleOCR reads its legend. Quality control (QC) identifies measurements requiring manual inspection.
 
-The main experimental results are presented in [notebook 10](notebooks/10_final_results.ipynb). All notebooks include their saved outputs.
+The main experimental results are presented in [notebook 06](notebooks/06_final_results.ipynb). All notebooks include their saved outputs.
 
 ## Installation
 
@@ -67,12 +67,12 @@ The notebooks can be executed in the following order.
 |---|---|
 | [01 — First meeting](notebooks/01_first_meeting.ipynb) | Dataset exploration and repeated manual digitisations. |
 | [02 — Scale extraction](notebooks/02_extract_scale_yolo.ipynb) | YOLO training, scale-bar refinement, OCR and calibration evaluation. |
-| [06 — ResNet-34](notebooks/06_resnet34_comparison.ipynb) | Landmark prediction heads and geometric augmentation. |
-| [07 — All models](notebooks/07_all_models_comparison.ipynb) | Comparison of the original landmark models. |
-| [09 — New images](notebooks/09_flag_new_images.ipynb) | Quality control and evaluation on unannotated photographs. |
-| [10 — Final results](notebooks/10_final_results.ipynb) | Expanded experiments, model selection, calibration, QC and catalogue agreement. |
+| [03 — ResNet-34](notebooks/03_resnet34_comparison.ipynb) | Landmark prediction heads and geometric augmentation. |
+| [04 — All models](notebooks/04_all_models_comparison.ipynb) | Comparison of the original landmark models. |
+| [05 — New images](notebooks/05_flag_new_images.ipynb) | Quality control and evaluation on unannotated photographs. |
+| [06 — Final results](notebooks/06_final_results.ipynb) | Expanded experiments, model selection, calibration, QC and catalogue agreement. |
 
-Notebook 10 can also be executed independently. Retraining is not required.
+Notebook 06 can also be executed independently. Retraining is not required.
 
 Keep all `RUN_*` switches in notebook 02 set to `False` to reproduce the results using the stored automatic scale readings.
 
@@ -144,7 +144,7 @@ python scripts/finalize_scale.py
 ## Reproduction notes
 
 - All 804 annotated photographs and the original annotation order are required to reconstruct the dataset split.
-- Missing or incompatible catalogue caches are recomputed in notebook 10.
+- Missing or incompatible catalogue caches are recomputed in notebook 06.
 - Only load trusted model checkpoints. Fresh OCR extraction may require downloading the pretrained OCR models.
 - The original and expanded experiments share some photographs. The results do not establish generalisation to an independent collection.
 

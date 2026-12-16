@@ -959,14 +959,14 @@ def load_references(ref_dir, runs, *, require_model=True):
     path = ref_dir / DATA_REF_FILE
     if not path.exists():
         raise FileNotFoundError(
-            f"{path} missing: run notebook 10 for the final references"
+            f"{path} missing: run notebook 06 for the final references"
         )
     refs = pd.read_csv(path, keep_default_na=False, na_values=[""])
     refs["genus"] = refs["genus"].fillna("")
     model_path = ref_dir / f"model_{runs}.csv"
     if require_model and not model_path.is_file():
         raise FileNotFoundError(
-            f"Missing frozen QC reference {model_path}. Run notebook 10 for the "
+            f"Missing frozen QC reference {model_path}. Run notebook 06 for the "
             "selected checkpoint or build references for the requested run."
         )
     model_refs = pd.read_csv(model_path) if model_path.is_file() else None
@@ -1021,7 +1021,7 @@ def cmd_flag(args):
     pred = prediction_table(names, preds)
     meta = read_meta(csv_path, names)
     masks_dir = None if args.no_masks else ROOT / args.masks_dir
-    # Notebook 10 freezes mask statistics only. A foreground estimate needs
+    # Notebook 06 freezes mask statistics only. A foreground estimate needs
     # its own distribution and cannot be compared with mask extents.
     has_bbox = (refs.quantity.eq("wl_body_bbox") & refs.n.ge(args.min_genus_size)).any()
     body = body_lengths(

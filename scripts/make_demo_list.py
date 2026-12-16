@@ -1,7 +1,7 @@
 """Reconstruct the original 40 demo IDs and join the current automatic scales.
 
 The two fixed examples predate the YOLO export. The other 38 were sampled
-by genus (seed 0) outside the original annotations. Notebook 10 excludes
+by genus (seed 0) outside the original annotations. Notebook 06 excludes
 all expanded labels before using the remaining 35 examples.
 """
 
