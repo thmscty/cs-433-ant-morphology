@@ -16,7 +16,7 @@ venv/
 # Raw photographs and segmentation masks
 /data/images/*
 !/data/images/.gitkeep
-
+saved/*
 
 # Include the trained scale detector
 !/saved/scale_yolov8n/weights/best.pt
