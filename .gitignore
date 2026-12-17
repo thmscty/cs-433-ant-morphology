@@ -16,14 +16,28 @@ venv/
 # Raw photographs and segmentation masks
 /data/images/*
 !/data/images/.gitkeep
-saved/*
 
-# Include the trained scale detector
-!/saved/scale_yolov8n/weights/best.pt
+# Keep run artifacts on Drive except for the metadata used by the notebooks.
+/saved/**
+!/saved/*/
+
+# Original comparisons (03 and 04)
+!/saved/baseline_40epochs/info.log
+!/saved/landmarks_mlp_augmented/info.log
+!/saved/landmarks_resnet34_heatmap/info.log
+!/saved/landmarks_resnet34_heatmap_augmented/info.log
+!/saved/landmarks_efficientnet_b0/info.log
+!/saved/landmarks_efficientnet_b0_augmented/info.log
+
+# Expanded comparisons, selected model and detector history (02, 05 and 06)
+!/saved/final804_*/config.yaml
+!/saved/final804_*/info.log
+!/saved/grid804_lr0.0003_s1_wd0.0001/config.yaml
+!/saved/scale_yolov8n/results.csv
 
 # Local training artifacts
 /saved/.archive/
-/saved/*/VALIDATION_PENDING
+/data/saved/compatibility_check/
 wandb/
 outputs/*
 

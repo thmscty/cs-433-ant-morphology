@@ -1,0 +1,379 @@
+2026-12-07 18:32:07,469 - src.datasets.ant_landmarks - INFO - AntLandmarkDataset[train]: 563 images (804 valid, 0 dropped)
+2026-12-07 18:32:07,528 - src.datasets.ant_landmarks - INFO - AntLandmarkDataset[val]: 121 images (804 valid, 0 dropped)
+2026-12-07 18:32:07,925 - train - INFO - HeatmapLandmarkNet(
+  (backbone): Sequential(
+    (0): Conv2d(3, 64, kernel_size=(7, 7), stride=(2, 2), padding=(3, 3), bias=False)
+    (1): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+    (2): ReLU(inplace=True)
+    (3): MaxPool2d(kernel_size=3, stride=2, padding=1, dilation=1, ceil_mode=False)
+    (4): Sequential(
+      (0): BasicBlock(
+        (conv1): Conv2d(64, 64, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(64, 64, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (1): BasicBlock(
+        (conv1): Conv2d(64, 64, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(64, 64, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (2): BasicBlock(
+        (conv1): Conv2d(64, 64, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(64, 64, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+    )
+    (5): Sequential(
+      (0): BasicBlock(
+        (conv1): Conv2d(64, 128, kernel_size=(3, 3), stride=(2, 2), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(128, 128, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (downsample): Sequential(
+          (0): Conv2d(64, 128, kernel_size=(1, 1), stride=(2, 2), bias=False)
+          (1): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        )
+      )
+      (1): BasicBlock(
+        (conv1): Conv2d(128, 128, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(128, 128, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (2): BasicBlock(
+        (conv1): Conv2d(128, 128, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(128, 128, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (3): BasicBlock(
+        (conv1): Conv2d(128, 128, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(128, 128, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+    )
+    (6): Sequential(
+      (0): BasicBlock(
+        (conv1): Conv2d(128, 256, kernel_size=(3, 3), stride=(2, 2), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (downsample): Sequential(
+          (0): Conv2d(128, 256, kernel_size=(1, 1), stride=(2, 2), bias=False)
+          (1): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        )
+      )
+      (1): BasicBlock(
+        (conv1): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (2): BasicBlock(
+        (conv1): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (3): BasicBlock(
+        (conv1): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (4): BasicBlock(
+        (conv1): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (5): BasicBlock(
+        (conv1): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(256, 256, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(256, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+    )
+    (7): Sequential(
+      (0): BasicBlock(
+        (conv1): Conv2d(256, 512, kernel_size=(3, 3), stride=(2, 2), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(512, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(512, 512, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(512, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (downsample): Sequential(
+          (0): Conv2d(256, 512, kernel_size=(1, 1), stride=(2, 2), bias=False)
+          (1): BatchNorm2d(512, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        )
+      )
+      (1): BasicBlock(
+        (conv1): Conv2d(512, 512, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(512, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(512, 512, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(512, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+      (2): BasicBlock(
+        (conv1): Conv2d(512, 512, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn1): BatchNorm2d(512, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+        (relu): ReLU(inplace=True)
+        (conv2): Conv2d(512, 512, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), bias=False)
+        (bn2): BatchNorm2d(512, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+      )
+    )
+  )
+  (head): Sequential(
+    (0): ConvTranspose2d(512, 128, kernel_size=(4, 4), stride=(2, 2), padding=(1, 1), bias=False)
+    (1): BatchNorm2d(128, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+    (2): ReLU(inplace=True)
+    (3): ConvTranspose2d(128, 64, kernel_size=(4, 4), stride=(2, 2), padding=(1, 1), bias=False)
+    (4): BatchNorm2d(64, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+    (5): ReLU(inplace=True)
+    (6): ConvTranspose2d(64, 32, kernel_size=(4, 4), stride=(2, 2), padding=(1, 1), bias=False)
+    (7): BatchNorm2d(32, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True)
+    (8): ReLU(inplace=True)
+    (9): Conv2d(32, 2, kernel_size=(1, 1), stride=(1, 1))
+  )
+)
+2026-12-07 18:32:41,057 - train - INFO -     epoch          : 1
+2026-12-07 18:32:41,057 - train - INFO -     loss           : 4.683895444869995
+2026-12-07 18:32:41,058 - train - INFO -     grad_norm      : 3.41343674659729
+2026-12-07 18:32:41,058 - train - INFO -     WL_MAE_mm      : 0.08616783991456031
+2026-12-07 18:32:41,058 - train - INFO -     val_loss       : 4.483712524175644
+2026-12-07 18:32:41,058 - train - INFO -     val_WL_MAE_mm  : 0.0483082456048578
+2026-12-07 18:32:41,058 - train - INFO -     val_WL_MAPE    : 3.451439842581749
+2026-12-07 18:32:41,058 - train - INFO -     val_landmark_err_px: 14.42221212387085
+2026-12-07 18:32:41,575 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:33:08,318 - train - INFO -     epoch          : 2
+2026-12-07 18:33:08,318 - train - INFO -     loss           : 4.433534431457519
+2026-12-07 18:33:08,318 - train - INFO -     grad_norm      : 2.1550984740257264
+2026-12-07 18:33:08,319 - train - INFO -     WL_MAE_mm      : 0.04041132666170597
+2026-12-07 18:33:08,319 - train - INFO -     val_loss       : 4.4232606291770935
+2026-12-07 18:33:08,319 - train - INFO -     val_WL_MAE_mm  : 0.044603766640648246
+2026-12-07 18:33:08,319 - train - INFO -     val_WL_MAPE    : 3.0461560785770416
+2026-12-07 18:33:08,319 - train - INFO -     val_landmark_err_px: 12.412612617015839
+2026-12-07 18:33:08,727 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:33:36,746 - train - INFO -     epoch          : 3
+2026-12-07 18:33:36,746 - train - INFO -     loss           : 4.400094509124756
+2026-12-07 18:33:36,746 - train - INFO -     grad_norm      : 1.8052417993545533
+2026-12-07 18:33:36,746 - train - INFO -     WL_MAE_mm      : 0.044132004305720327
+2026-12-07 18:33:36,746 - train - INFO -     val_loss       : 4.492628335952759
+2026-12-07 18:33:36,746 - train - INFO -     val_WL_MAE_mm  : 0.06266090297140181
+2026-12-07 18:33:36,746 - train - INFO -     val_WL_MAPE    : 4.690743237733841
+2026-12-07 18:33:36,746 - train - INFO -     val_landmark_err_px: 14.992047846317291
+2026-12-07 18:34:04,103 - train - INFO -     epoch          : 4
+2026-12-07 18:34:04,104 - train - INFO -     loss           : 4.334203624725342
+2026-12-07 18:34:04,104 - train - INFO -     grad_norm      : 1.3647250294685365
+2026-12-07 18:34:04,104 - train - INFO -     WL_MAE_mm      : 0.02496686689555645
+2026-12-07 18:34:04,104 - train - INFO -     val_loss       : 4.425591915845871
+2026-12-07 18:34:04,104 - train - INFO -     val_WL_MAE_mm  : 0.0378833687864244
+2026-12-07 18:34:04,104 - train - INFO -     val_WL_MAPE    : 2.7616768702864647
+2026-12-07 18:34:04,104 - train - INFO -     val_landmark_err_px: 11.785797417163849
+2026-12-07 18:34:04,578 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:34:32,687 - train - INFO -     epoch          : 5
+2026-12-07 18:34:32,688 - train - INFO -     loss           : 4.286271429061889
+2026-12-07 18:34:32,688 - train - INFO -     grad_norm      : 1.0113134026527404
+2026-12-07 18:34:32,688 - train - INFO -     WL_MAE_mm      : 0.022607433050870894
+2026-12-07 18:34:32,688 - train - INFO -     val_loss       : 4.420155346393585
+2026-12-07 18:34:32,691 - train - INFO -     val_WL_MAE_mm  : 0.04109657043591142
+2026-12-07 18:34:32,691 - train - INFO -     val_WL_MAPE    : 2.8820709958672523
+2026-12-07 18:34:32,691 - train - INFO -     val_landmark_err_px: 11.473379671573639
+2026-12-07 18:35:02,603 - train - INFO -     epoch          : 6
+2026-12-07 18:35:02,603 - train - INFO -     loss           : 4.262057971954346
+2026-12-07 18:35:02,603 - train - INFO -     grad_norm      : 0.8102780878543854
+2026-12-07 18:35:02,603 - train - INFO -     WL_MAE_mm      : 0.01729579269886017
+2026-12-07 18:35:02,604 - train - INFO -     val_loss       : 4.417071551084518
+2026-12-07 18:35:02,604 - train - INFO -     val_WL_MAE_mm  : 0.03642153460532427
+2026-12-07 18:35:02,604 - train - INFO -     val_WL_MAPE    : 2.758829489350319
+2026-12-07 18:35:02,604 - train - INFO -     val_landmark_err_px: 11.39171838760376
+2026-12-07 18:35:02,959 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:35:29,524 - train - INFO -     epoch          : 7
+2026-12-07 18:35:29,524 - train - INFO -     loss           : 4.259542226791382
+2026-12-07 18:35:29,524 - train - INFO -     grad_norm      : 0.8252247035503387
+2026-12-07 18:35:29,524 - train - INFO -     WL_MAE_mm      : 0.013683238625526428
+2026-12-07 18:35:29,524 - train - INFO -     val_loss       : 4.4117351770401
+2026-12-07 18:35:29,524 - train - INFO -     val_WL_MAE_mm  : 0.03755167708732188
+2026-12-07 18:35:29,524 - train - INFO -     val_WL_MAPE    : 2.6656550467014313
+2026-12-07 18:35:29,524 - train - INFO -     val_landmark_err_px: 11.308970212936401
+2026-12-07 18:35:56,480 - train - INFO -     epoch          : 8
+2026-12-07 18:35:56,480 - train - INFO -     loss           : 4.252406215667724
+2026-12-07 18:35:56,480 - train - INFO -     grad_norm      : 0.7208634227514267
+2026-12-07 18:35:56,481 - train - INFO -     WL_MAE_mm      : 0.019399494305253027
+2026-12-07 18:35:56,481 - train - INFO -     val_loss       : 4.403103947639465
+2026-12-07 18:35:56,481 - train - INFO -     val_WL_MAE_mm  : 0.03719320637173951
+2026-12-07 18:35:56,482 - train - INFO -     val_WL_MAPE    : 2.5979815274477005
+2026-12-07 18:35:56,482 - train - INFO -     val_landmark_err_px: 11.108612179756165
+2026-12-07 18:36:23,202 - train - INFO -     epoch          : 9
+2026-12-07 18:36:23,202 - train - INFO -     loss           : 4.240989732742309
+2026-12-07 18:36:23,202 - train - INFO -     grad_norm      : 0.4754800796508789
+2026-12-07 18:36:23,202 - train - INFO -     WL_MAE_mm      : 0.018935110047459604
+2026-12-07 18:36:23,202 - train - INFO -     val_loss       : 4.400964051485062
+2026-12-07 18:36:23,202 - train - INFO -     val_WL_MAE_mm  : 0.037172649055719376
+2026-12-07 18:36:23,203 - train - INFO -     val_WL_MAPE    : 2.8208475038409233
+2026-12-07 18:36:23,203 - train - INFO -     val_landmark_err_px: 11.056512355804443
+2026-12-07 18:36:49,252 - train - INFO -     epoch          : 10
+2026-12-07 18:36:49,252 - train - INFO -     loss           : 4.235938644409179
+2026-12-07 18:36:49,252 - train - INFO -     grad_norm      : 0.4040984928607941
+2026-12-07 18:36:49,252 - train - INFO -     WL_MAE_mm      : 0.015194272249937057
+2026-12-07 18:36:49,252 - train - INFO -     val_loss       : 4.398041307926178
+2026-12-07 18:36:49,252 - train - INFO -     val_WL_MAE_mm  : 0.03522906918078661
+2026-12-07 18:36:49,252 - train - INFO -     val_WL_MAPE    : 2.5547324493527412
+2026-12-07 18:36:49,252 - train - INFO -     val_landmark_err_px: 10.652302324771881
+2026-12-07 18:36:49,657 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:37:15,767 - train - INFO -     epoch          : 11
+2026-12-07 18:37:15,768 - train - INFO -     loss           : 4.236143302917481
+2026-12-07 18:37:15,768 - train - INFO -     grad_norm      : 0.43203164339065553
+2026-12-07 18:37:15,768 - train - INFO -     WL_MAE_mm      : 0.013974859565496444
+2026-12-07 18:37:15,768 - train - INFO -     val_loss       : 4.4102568328380585
+2026-12-07 18:37:15,768 - train - INFO -     val_WL_MAE_mm  : 0.0349268508143723
+2026-12-07 18:37:15,768 - train - INFO -     val_WL_MAPE    : 2.580728404223919
+2026-12-07 18:37:15,768 - train - INFO -     val_landmark_err_px: 10.952729165554047
+2026-12-07 18:37:16,179 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:37:42,364 - train - INFO -     epoch          : 12
+2026-12-07 18:37:42,365 - train - INFO -     loss           : 4.233361768722534
+2026-12-07 18:37:42,365 - train - INFO -     grad_norm      : 0.35702680349349974
+2026-12-07 18:37:42,365 - train - INFO -     WL_MAE_mm      : 0.014170072972774506
+2026-12-07 18:37:42,365 - train - INFO -     val_loss       : 4.397593826055527
+2026-12-07 18:37:42,365 - train - INFO -     val_WL_MAE_mm  : 0.035846929997205734
+2026-12-07 18:37:42,365 - train - INFO -     val_WL_MAPE    : 2.6859615966677666
+2026-12-07 18:37:42,365 - train - INFO -     val_landmark_err_px: 10.998650968074799
+2026-12-07 18:38:08,477 - train - INFO -     epoch          : 13
+2026-12-07 18:38:08,477 - train - INFO -     loss           : 4.231592655181885
+2026-12-07 18:38:08,477 - train - INFO -     grad_norm      : 0.31752071976661683
+2026-12-07 18:38:08,477 - train - INFO -     WL_MAE_mm      : 0.014379111677408218
+2026-12-07 18:38:08,477 - train - INFO -     val_loss       : 4.3974525928497314
+2026-12-07 18:38:08,477 - train - INFO -     val_WL_MAE_mm  : 0.03439539298415184
+2026-12-07 18:38:08,477 - train - INFO -     val_WL_MAPE    : 2.471368044614792
+2026-12-07 18:38:08,478 - train - INFO -     val_landmark_err_px: 10.382553428411484
+2026-12-07 18:38:08,878 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:48:46,293 - train - INFO -     epoch          : 14
+2026-12-07 18:48:46,293 - train - INFO -     loss           : 4.2297264575958256
+2026-12-07 18:48:46,294 - train - INFO -     grad_norm      : 0.23934020102024078
+2026-12-07 18:48:46,294 - train - INFO -     WL_MAE_mm      : 0.014571180939674378
+2026-12-07 18:48:46,295 - train - INFO -     val_loss       : 4.405566543340683
+2026-12-07 18:48:46,296 - train - INFO -     val_WL_MAE_mm  : 0.03814309183508158
+2026-12-07 18:48:46,296 - train - INFO -     val_WL_MAPE    : 2.8052070662379265
+2026-12-07 18:48:46,298 - train - INFO -     val_landmark_err_px: 11.360185325145721
+2026-12-07 18:54:52,517 - train - INFO -     epoch          : 15
+2026-12-07 18:54:52,518 - train - INFO -     loss           : 4.230866718292236
+2026-12-07 18:54:52,518 - train - INFO -     grad_norm      : 0.30303725451231
+2026-12-07 18:54:52,518 - train - INFO -     WL_MAE_mm      : 0.013914712518453599
+2026-12-07 18:54:52,518 - train - INFO -     val_loss       : 4.406558036804199
+2026-12-07 18:54:52,518 - train - INFO -     val_WL_MAE_mm  : 0.03677583718672395
+2026-12-07 18:54:52,519 - train - INFO -     val_WL_MAPE    : 2.7516050040721893
+2026-12-07 18:54:52,519 - train - INFO -     val_landmark_err_px: 11.045079171657562
+2026-12-07 18:55:21,975 - train - INFO -     epoch          : 16
+2026-12-07 18:55:21,976 - train - INFO -     loss           : 4.230755710601807
+2026-12-07 18:55:21,976 - train - INFO -     grad_norm      : 0.3224090486764908
+2026-12-07 18:55:21,976 - train - INFO -     WL_MAE_mm      : 0.013946615532040596
+2026-12-07 18:55:21,976 - train - INFO -     val_loss       : 4.400448501110077
+2026-12-07 18:55:21,976 - train - INFO -     val_WL_MAE_mm  : 0.03454898507334292
+2026-12-07 18:55:21,976 - train - INFO -     val_WL_MAPE    : 2.5152630284428596
+2026-12-07 18:55:21,976 - train - INFO -     val_landmark_err_px: 10.678951680660248
+2026-12-07 18:55:48,460 - train - INFO -     epoch          : 17
+2026-12-07 18:55:48,460 - train - INFO -     loss           : 4.229996919631958
+2026-12-07 18:55:48,460 - train - INFO -     grad_norm      : 0.2931018054485321
+2026-12-07 18:55:48,461 - train - INFO -     WL_MAE_mm      : 0.016506921872496604
+2026-12-07 18:55:48,461 - train - INFO -     val_loss       : 4.398128569126129
+2026-12-07 18:55:48,461 - train - INFO -     val_WL_MAE_mm  : 0.03431823570281267
+2026-12-07 18:55:48,461 - train - INFO -     val_WL_MAPE    : 2.636988900601864
+2026-12-07 18:55:48,461 - train - INFO -     val_landmark_err_px: 10.743852436542511
+2026-12-07 18:55:48,848 - train - INFO - Saving current best: model_best.pth ...
+2026-12-07 18:56:15,529 - train - INFO -     epoch          : 18
+2026-12-07 18:56:15,529 - train - INFO -     loss           : 4.229183101654053
+2026-12-07 18:56:15,529 - train - INFO -     grad_norm      : 0.2677197247743607
+2026-12-07 18:56:15,529 - train - INFO -     WL_MAE_mm      : 0.015114009007811546
+2026-12-07 18:56:15,529 - train - INFO -     val_loss       : 4.404452949762344
+2026-12-07 18:56:15,530 - train - INFO -     val_WL_MAE_mm  : 0.037488710368052125
+2026-12-07 18:56:15,530 - train - INFO -     val_WL_MAPE    : 2.7153410762548447
+2026-12-07 18:56:15,530 - train - INFO -     val_landmark_err_px: 11.027217328548431
+2026-12-07 18:56:43,266 - train - INFO -     epoch          : 19
+2026-12-07 18:56:43,267 - train - INFO -     loss           : 4.229115581512451
+2026-12-07 18:56:43,268 - train - INFO -     grad_norm      : 0.2643055871129036
+2026-12-07 18:56:43,268 - train - INFO -     WL_MAE_mm      : 0.017466095834970476
+2026-12-07 18:56:43,268 - train - INFO -     val_loss       : 4.400441557168961
+2026-12-07 18:56:43,268 - train - INFO -     val_WL_MAE_mm  : 0.03607742837630212
+2026-12-07 18:56:43,268 - train - INFO -     val_WL_MAPE    : 2.6932695135474205
+2026-12-07 18:56:43,268 - train - INFO -     val_landmark_err_px: 11.106444418430328
+2026-12-07 18:57:11,850 - train - INFO -     epoch          : 20
+2026-12-07 18:57:11,850 - train - INFO -     loss           : 4.22860631942749
+2026-12-07 18:57:11,850 - train - INFO -     grad_norm      : 0.2416772425174713
+2026-12-07 18:57:11,850 - train - INFO -     WL_MAE_mm      : 0.016005951166152953
+2026-12-07 18:57:11,850 - train - INFO -     val_loss       : 4.400468826293945
+2026-12-07 18:57:11,850 - train - INFO -     val_WL_MAE_mm  : 0.03543452825397253
+2026-12-07 18:57:11,850 - train - INFO -     val_WL_MAPE    : 2.60975094884634
+2026-12-07 18:57:11,850 - train - INFO -     val_landmark_err_px: 10.580225586891174
+2026-12-07 18:57:40,237 - train - INFO -     epoch          : 21
+2026-12-07 18:57:40,237 - train - INFO -     loss           : 4.228805446624756
+2026-12-07 18:57:40,237 - train - INFO -     grad_norm      : 0.2503828704357147
+2026-12-07 18:57:40,237 - train - INFO -     WL_MAE_mm      : 0.014780176058411598
+2026-12-07 18:57:40,237 - train - INFO -     val_loss       : 4.399253696203232
+2026-12-07 18:57:40,237 - train - INFO -     val_WL_MAE_mm  : 0.03534802538342774
+2026-12-07 18:57:40,238 - train - INFO -     val_WL_MAPE    : 2.663413129746914
+2026-12-07 18:57:40,238 - train - INFO -     val_landmark_err_px: 10.691767424345016
+2026-12-07 18:58:07,077 - train - INFO -     epoch          : 22
+2026-12-07 18:58:07,078 - train - INFO -     loss           : 4.229148864746094
+2026-12-07 18:58:07,078 - train - INFO -     grad_norm      : 0.28874917328357697
+2026-12-07 18:58:07,078 - train - INFO -     WL_MAE_mm      : 0.017489398270845412
+2026-12-07 18:58:07,078 - train - INFO -     val_loss       : 4.397165238857269
+2026-12-07 18:58:07,078 - train - INFO -     val_WL_MAE_mm  : 0.03574194945394993
+2026-12-07 18:58:07,078 - train - INFO -     val_WL_MAPE    : 2.611968033015728
+2026-12-07 18:58:07,078 - train - INFO -     val_landmark_err_px: 10.633151292800903
+2026-12-07 18:58:33,158 - train - INFO -     epoch          : 23
+2026-12-07 18:58:33,158 - train - INFO -     loss           : 4.228218984603882
+2026-12-07 18:58:33,158 - train - INFO -     grad_norm      : 0.26333255916833875
+2026-12-07 18:58:33,159 - train - INFO -     WL_MAE_mm      : 0.015191660821437835
+2026-12-07 18:58:33,159 - train - INFO -     val_loss       : 4.401578307151794
+2026-12-07 18:58:33,159 - train - INFO -     val_WL_MAE_mm  : 0.0355178436730057
+2026-12-07 18:58:33,159 - train - INFO -     val_WL_MAPE    : 2.588194504380226
+2026-12-07 18:58:33,159 - train - INFO -     val_landmark_err_px: 10.766423553228378
+2026-12-07 18:58:59,706 - train - INFO -     epoch          : 24
+2026-12-07 18:58:59,709 - train - INFO -     loss           : 4.22784457206726
+2026-12-07 18:58:59,709 - train - INFO -     grad_norm      : 0.236201111972332
+2026-12-07 18:58:59,709 - train - INFO -     WL_MAE_mm      : 0.014442739635705948
+2026-12-07 18:58:59,709 - train - INFO -     val_loss       : 4.400822162628174
+2026-12-07 18:58:59,709 - train - INFO -     val_WL_MAE_mm  : 0.03816736792214215
+2026-12-07 18:58:59,709 - train - INFO -     val_WL_MAPE    : 2.8305704593658447
+2026-12-07 18:58:59,709 - train - INFO -     val_landmark_err_px: 10.954533368349075
+2026-12-07 18:59:26,340 - train - INFO -     epoch          : 25
+2026-12-07 18:59:26,341 - train - INFO -     loss           : 4.227155065536499
+2026-12-07 18:59:26,341 - train - INFO -     grad_norm      : 0.22171296179294586
+2026-12-07 18:59:26,341 - train - INFO -     WL_MAE_mm      : 0.013745905458927154
+2026-12-07 18:59:26,341 - train - INFO -     val_loss       : 4.399046421051025
+2026-12-07 18:59:26,341 - train - INFO -     val_WL_MAE_mm  : 0.03715810785070062
+2026-12-07 18:59:26,341 - train - INFO -     val_WL_MAPE    : 2.776442289352417
+2026-12-07 18:59:26,341 - train - INFO -     val_landmark_err_px: 10.83436468243599
+2026-12-07 18:59:54,101 - train - INFO -     epoch          : 26
+2026-12-07 18:59:54,102 - train - INFO -     loss           : 4.227511072158814
+2026-12-07 18:59:54,102 - train - INFO -     grad_norm      : 0.22132306098937987
+2026-12-07 18:59:54,102 - train - INFO -     WL_MAE_mm      : 0.016187791898846626
+2026-12-07 18:59:54,102 - train - INFO -     val_loss       : 4.4035128355026245
+2026-12-07 18:59:54,102 - train - INFO -     val_WL_MAE_mm  : 0.03536869469098747
+2026-12-07 18:59:54,102 - train - INFO -     val_WL_MAPE    : 2.7120654210448265
+2026-12-07 18:59:54,102 - train - INFO -     val_landmark_err_px: 10.85511901974678
+2026-12-07 19:00:22,017 - train - INFO -     epoch          : 27
+2026-12-07 19:00:22,017 - train - INFO -     loss           : 4.2272826671600345
+2026-12-07 19:00:22,018 - train - INFO -     grad_norm      : 0.1995966076850891
+2026-12-07 19:00:22,018 - train - INFO -     WL_MAE_mm      : 0.013999628648161889
+2026-12-07 19:00:22,018 - train - INFO -     val_loss       : 4.3977357149124146
+2026-12-07 19:00:22,018 - train - INFO -     val_WL_MAE_mm  : 0.0356350454967469
+2026-12-07 19:00:22,018 - train - INFO -     val_WL_MAPE    : 2.693780243396759
+2026-12-07 19:00:22,018 - train - INFO -     val_landmark_err_px: 10.66986295580864
+2026-12-07 19:00:22,018 - train - INFO - Validation performance didn't improve for 10 epochs. Training stops.

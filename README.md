@@ -15,29 +15,31 @@ git clone -b submission/final <REPOSITORY_URL>
 cd <REPOSITORY_DIRECTORY>
 ```
 
-### 2. Download the data
+### 2. Download the data and pretrained models
 
-Download the photographs, masks and trained model weights from https://drive.google.com/drive/folders/1GwckVg0PiaOIBVq50M7TuaF1xXVDWWKH?usp=sharing and place them as follows:
+Download [reproduction.zip](https://drive.google.com/drive/folders/1GwckVg0PiaOIBVq50M7TuaF1xXVDWWKH?usp=sharing) from Google Drive. From the root of a fresh clone, extract it once with a timestamp-preserving tool. For example, on macOS or Linux run
 
-```text
-data/
-└── images/
-    ├── original/                  # 3,542 JPG photographs
-    ├── mask/                      # 3,542 PNG masks
-    └── vizualize/                 # 3,542 PNG
-
-saved/
-├── final804_linear/
-│   └── model_best.pth
-├── final804_heatmap_augmented/
-│   └── model_best.pth
-└── grid804_lr0.0003_s1_wd0.0001/
-    └── model_best.pth
+```bash
+unzip -n ~/Downloads/reproduction.zip
 ```
 
-Keep the original filenames and dimensions. Copy the weights into the existing run directories without replacing their configurations or logs.
+This skips existing files. Keep the original checkpoint dates because notebooks 05 and 06 reject checkpoints newer than their validation CSVs. Leave the optional full training archive outside the clone.
 
-The annotations, catalogue, calibration exports, detector weights and experimental results are included in the repository.
+Image folders and model files after extraction
+
+```text
+data/images/
+├── original/                              # 3,542 JPG photographs
+├── mask/                                  # 3,542 PNG masks
+└── vizualize/                             # 3,542 PNG overlays for notebook 01
+saved/
+├── final804_linear/model_best.pth         # Linear baseline for notebook 06
+├── final804_heatmap_augmented/model_best.pth  # Initial heatmap winner for notebook 06
+├── grid804_lr0.0003_s1_wd0.0001/model_best.pth  # Selected model for 05, 06 and inference
+└── scale_yolov8n/weights/best.pt           # Scale detection on new photographs
+```
+
+Notebooks 03–06 also use `saved/<run>/info.log` or `config.yaml` and the validation CSVs in `data/saved/<run>/val/`. Notebook 02 uses stored scale readings by default and plots training curves from `saved/scale_yolov8n/results.csv`. Run notebook 06 before the new-photo QC command to generate its reference tables in `outputs/final/`.
 
 ### 3. Install the dependencies
 
