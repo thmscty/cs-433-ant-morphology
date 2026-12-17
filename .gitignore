@@ -12,6 +12,7 @@ venv/
 .mypy_cache/
 .DS_Store
 .worktrees/
+/worktrees/
 
 # Raw photographs and segmentation masks
 /data/images/*
