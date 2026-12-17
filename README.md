@@ -117,7 +117,11 @@ python scripts/extract_scale.py path/to/photos \
   --out-dir outputs/new_scales
 ```
 
-Predict WL and apply quality control using aligned masks and the frozen reference statistics:
+To reproduce the genus-specific QC in notebook 06, prepare these inputs before running the command below.
+
+- Add a `genus` or `species` column to `outputs/new_scales/calibration.csv`, matching rows by `image`. QC falls back to pooled statistics when the genus is unknown or has too few reference observations.
+- Provide an aligned PNG mask for each photograph (e.g. `ant.png` for `ant.jpg`). The body-length check requires this mask.
+- Run notebook 06 to generate the frozen QC references in `outputs/final/` (`references.csv` and `model_grid804_lr0.0003_s1_wd0.0001.csv`).
 
 ```bash
 python scripts/flag_new_images.py flag \
@@ -148,6 +152,7 @@ python scripts/finalize_scale.py
 ## Reproduction notes
 
 - All 804 annotated photographs and the original annotation order are required to reconstruct the dataset split.
+- Notebook 06 recomputes the final automatic WL measurements from predicted landmarks and `data/scale_auto.csv`. It ignores the older automatic calibration columns in archived prediction CSVs.
 - Missing or incompatible catalogue caches are recomputed in notebook 06.
 - Only load trusted model checkpoints. Fresh OCR extraction may require downloading the pretrained OCR models.
 - The original and expanded experiments share some photographs. The results do not establish generalisation to an independent collection.
