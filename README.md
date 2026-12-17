@@ -11,8 +11,8 @@ The main experimental results are presented in [notebook 06](notebooks/06_final_
 ### 1. Clone the repository
 
 ```bash
-git clone -b submission/final <REPOSITORY_URL>
-cd <REPOSITORY_DIRECTORY>
+git clone -b submission/final https://github.com/thmscty/cs-433-ant-morphology.git
+cd cs-433-ant-morphology
 ```
 
 ### 2. Download the data and pretrained models
@@ -136,6 +136,8 @@ Results are saved in `outputs/analysis/new_batch/flags.csv`. Measurements marked
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+Three tests for an earlier five-fold cross-validation experiment are skipped when its training logs, configurations and out-of-fold predictions are unavailable. The final evaluation does not use those files.
 
 To verify the stored calibration:
 
