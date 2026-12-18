@@ -4,6 +4,8 @@ EPFL CS-433 · Ant morphology project in collaboration with the Bertelsmeier Gro
 
 We estimate Weber’s length (WL) from ant profile photographs using CNN-based landmark prediction and automatic scale extraction. YOLOv8n locates the scale bar, geometric refinement measures its length and PaddleOCR reads its legend. Quality control (QC) identifies measurements requiring manual inspection.
 
+The final report is in [cs433_ant_morphology_report.pdf](cs433_ant_morphology_report.pdf).
+
 The main experimental results are presented in [notebook 06](notebooks/06_final_results.ipynb). All notebooks include their saved outputs.
 
 ## Installation
